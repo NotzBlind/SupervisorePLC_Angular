@@ -1,0 +1,44 @@
+{
+  "machines": [
+    {
+      "id": "M1",
+      "name": "Saldatrice",
+      "stations": [
+        {
+          "id": "S1",
+          "name": "Stz1",
+          "plc_id": "PLC1",
+          "good_var": "Test",
+          "scrap_var": "Test",
+          "cycle_time_var": "",
+          "planned_time_var": "",
+          "run_time_var": "",
+          "down_time_var": "",
+          "planned_time_scale": 1.0,
+          "run_time_scale": 1.0,
+          "down_time_scale": 1.0
+        }
+      ]
+    },
+    {
+      "id": "M2",
+      "name": "Bobinatrice",
+      "stations": [
+        {
+          "id": "B1",
+          "name": "Bobinatrice",
+          "plc_id": "PLC3",
+          "good_var": "GoodCount",
+          "scrap_var": "ScrapCount",
+          "cycle_time_var": "",
+          "planned_time_var": "",
+          "run_time_var": "",
+          "down_time_var": "",
+          "planned_time_scale": 1.0,
+          "run_time_scale": 1.0,
+          "down_time_scale": 1.0
+        }
+      ]
+    }
+  ]
+}

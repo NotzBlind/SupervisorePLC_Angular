@@ -1,0 +1,1034 @@
+%PDF-1.4
+%âãÏÓ
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 1542 >>
+stream
+BT
+/F1 11 Tf
+1 0 0 1 50 782 Tm
+14 TL
+() Tj
+T*
+(ARCHITETTURA DATI LIVE) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Scopo) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Questo documento descrive come funziona la parte "live" del supervisore PLC nella versione) Tj
+T*
+(attuale del progetto, con particolare attenzione a:) Tj
+T*
+() Tj
+T*
+(* polling dei PLC) Tj
+T*
+(* costruzione dello snapshot live) Tj
+T*
+(* pubblicazione via WebSocket) Tj
+T*
+(* aggregazione di macchine e stazioni) Tj
+T*
+(* gestione di PLC lenti o in timeout) Tj
+T*
+(* punti che impattano sulle prestazioni) Tj
+T*
+() Tj
+T*
+(I riferimenti principali nel codice sono:) Tj
+T*
+() Tj
+T*
+(* app.py) Tj
+T*
+(* core/live.py) Tj
+T*
+(* core/runtime.py) Tj
+T*
+(* core/fins_client.py) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Vista generale) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Il flusso live e' diviso in quattro parti:) Tj
+T*
+() Tj
+T*
+(1. Un worker dedicato legge ciascun PLC configurato.) Tj
+T*
+(2. I dati letti vengono salvati in una cache in memoria per PLC.) Tj
+T*
+(3. Un poller centrale unisce le cache e costruisce uno snapshot globale coerente.) Tj
+T*
+(4. Lo snapshot viene inviato ai client Angular tramite /ws/live.) Tj
+T*
+() Tj
+T*
+(In questo modo:) Tj
+T*
+() Tj
+T*
+(* un PLC lento non blocca direttamente la lettura degli altri) Tj
+T*
+(* il frontend riceve sempre un unico payload coerente) Tj
+T*
+(* la logica OEE, dashboard e preventiva lavora su uno snapshot gia' ricomposto) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Componenti principali) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(`app.py`) Tj
+T*
+() Tj
+T*
+(Imposta l'intervallo live globale:) Tj
+T*
+() Tj
+ET
+endstream
+endobj
+3 0 obj
+<< /Length 1683 >>
+stream
+BT
+/F1 11 Tf
+1 0 0 1 50 782 Tm
+14 TL
+(* POLL_INTERVAL_MS = 500) Tj
+T*
+(* assegna questo valore a live.POLL_INTERVAL_MS) Tj
+T*
+(* avvia live.poller_loop\(\) allo startup) Tj
+T*
+(* espone il websocket /ws/live) Tj
+T*
+() Tj
+T*
+(Il websocket /ws/live:) Tj
+T*
+() Tj
+T*
+(* accetta la connessione) Tj
+T*
+(* registra il client in live.ws_clients) Tj
+T*
+(* invia subito l'ultimo snapshot disponibile) Tj
+T*
+(* poi lascia aperta la connessione per i broadcast successivi) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(`core/live.py`) Tj
+T*
+() Tj
+T*
+(Gestisce il ciclo live asincrono:) Tj
+T*
+() Tj
+T*
+(* ws_clients: insieme dei client websocket connessi) Tj
+T*
+(* latest_snapshot: ultimo snapshot globale disponibile) Tj
+T*
+(* plc_cache: cache per-PLC dei valori letti) Tj
+T*
+(* plc_tasks: task attivi dei worker PLC) Tj
+T*
+(* plc_backoff: intervallo corrente di polling per ogni PLC) Tj
+T*
+() Tj
+T*
+(Le funzioni principali sono:) Tj
+T*
+() Tj
+T*
+(* poller_loop\(\)) Tj
+T*
+(* _plc_worker_loop\(plc_id\)) Tj
+T*
+(* broadcast_json\(payload\)) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(`core/runtime.py`) Tj
+T*
+() Tj
+T*
+(Gestisce la parte di lettura/decodifica dei dati PLC:) Tj
+T*
+() Tj
+T*
+(* crea il client FINS dal PLC configurato) Tj
+T*
+(* serializza le operazioni con un lock per PLC) Tj
+T*
+(* legge i campi configurati) Tj
+T*
+(* decodifica i tipi dati Omron) Tj
+T*
+(* compone gli aggregati macchina/stazione) Tj
+T*
+() Tj
+T*
+(Le funzioni chiave sono:) Tj
+T*
+() Tj
+T*
+(* read_plc_snapshot\(plc, now_ms=...\)) Tj
+T*
+(* build_snapshot_from_parts\(cfg, values, plc_status, now_ms=...\)) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(`core/fins_client.py`) Tj
+T*
+() Tj
+T*
+(Implementa il protocollo FINS via UDP:) Tj
+T*
+() Tj
+T*
+(* read_dm_words\(...\)) Tj
+ET
+endstream
+endobj
+4 0 obj
+<< /Length 1820 >>
+stream
+BT
+/F1 11 Tf
+1 0 0 1 50 782 Tm
+14 TL
+(* write_dm_words\(...\)) Tj
+T*
+(* read_bit\(...\)) Tj
+T*
+(* write_bit\(...\)) Tj
+T*
+() Tj
+T*
+(Il client usa richieste UDP sincrone con timeout configurabile.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Ciclo live nel dettaglio) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(1. Avvio dei worker PLC) Tj
+T*
+() Tj
+T*
+(poller_loop\(\) carica la configurazione e confronta l'elenco dei PLC definiti con i task gia') Tj
+T*
+(attivi:) Tj
+T*
+() Tj
+T*
+(* se trova un PLC nuovo, crea asyncio.create_task\(_plc_worker_loop\(plc.id\)\)) Tj
+T*
+(* se un PLC e' stato rimosso dalla config, cancella il relativo worker) Tj
+T*
+() Tj
+T*
+(Questo rende il sistema allineato alla configurazione corrente senza cambiare l'API.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(2. Polling per-PLC) Tj
+T*
+() Tj
+T*
+(Ogni _plc_worker_loop\(plc_id\):) Tj
+T*
+() Tj
+T*
+(1. ricarica la configurazione) Tj
+T*
+(2. cerca il PLC con quell'id) Tj
+T*
+(3. chiama read_plc_snapshot\(plc, now_ms=...\) in un thread) Tj
+T*
+(4. salva il risultato in plc_cache) Tj
+T*
+(5. aspetta il proprio intervallo di polling) Tj
+T*
+() Tj
+T*
+(Questo e' importante perché il polling di un PLC non e' piu' accodato in serie a tutti gli) Tj
+T*
+(altri.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(3. Costruzione dello snapshot globale) Tj
+T*
+() Tj
+T*
+(Il poller_loop\(\) centrale:) Tj
+T*
+() Tj
+T*
+(1. copia plc_cache) Tj
+T*
+(2. unisce tutti i values per PLC) Tj
+T*
+(3. unisce tutti i plc_status) Tj
+T*
+(4. se un PLC non ha ancora dati, lo marca come In attesa primo poll) Tj
+T*
+(5. chiama build_snapshot_from_parts\(...\)) Tj
+T*
+(6. arricchisce lo snapshot con gli allarmi preventiva) Tj
+T*
+(7. aggiorna latest_snapshot) Tj
+T*
+(8. fa broadcast ai client websocket) Tj
+T*
+() Tj
+T*
+(Il frontend quindi non legge direttamente da singoli PLC: legge sempre uno snapshot globale) Tj
+T*
+(gia' composto dal backend.) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Length 1565 >>
+stream
+BT
+/F1 11 Tf
+1 0 0 1 50 782 Tm
+14 TL
+() Tj
+T*
+() Tj
+T*
+(Come vengono letti i campi dal PLC) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Lock per PLC) Tj
+T*
+() Tj
+T*
+(In core/runtime.py esiste _plc_lock\(plc_id\).) Tj
+T*
+() Tj
+T*
+(Serve per evitare che letture live e scritture concorrenti sullo stesso PLC Omron si) Tj
+T*
+(disturbino a vicenda.) Tj
+T*
+() Tj
+T*
+(Quindi:) Tj
+T*
+() Tj
+T*
+(* PLC diversi possono essere lavorati in parallelo) Tj
+T*
+(* sullo stesso PLC le operazioni FINS restano serializzate) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Lettura batch dei DM contigui) Tj
+T*
+() Tj
+T*
+(La parte ottimizzata recentemente e' in read_plc_snapshot\(...\).) Tj
+T*
+() Tj
+T*
+(Prima:) Tj
+T*
+() Tj
+T*
+(* per ogni variabile UINT16, INT16, REAL, UINT32, INT32) Tj
+T*
+(* veniva fatta una chiamata FINS separata) Tj
+T*
+() Tj
+T*
+(Adesso:) Tj
+T*
+() Tj
+T*
+(* i campi non BOOL_BIT vengono raggruppati per intervalli DM contigui) Tj
+T*
+(* ogni intervallo viene letto con una sola read_dm_words\(start_dm, words\)) Tj
+T*
+(* i singoli campi vengono poi decodificati localmente dalla cache words_by_dm) Tj
+T*
+() Tj
+T*
+(Esempio:) Tj
+T*
+() Tj
+T*
+(Se un PLC ha:) Tj
+T*
+() Tj
+T*
+(* GoodCount su DM100) Tj
+T*
+(* ScrapCount su DM101) Tj
+T*
+(* OEE su DM102-103) Tj
+T*
+() Tj
+T*
+(prima servivano 3 letture; ora puo' bastarne 1 sola sul blocco DM100-DM103.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Lettura dei `BOOL_BIT`) Tj
+T*
+() Tj
+T*
+(I campi BOOL_BIT restano letti singolarmente con read_bit\(...\).) Tj
+T*
+() Tj
+T*
+(Questo mantiene semplice la logica e riduce il rischio di cambiare il comportamento dei bit.) Tj
+T*
+() Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Length 1464 >>
+stream
+BT
+/F1 11 Tf
+1 0 0 1 50 782 Tm
+14 TL
+() Tj
+T*
+(Decodifica tipi dati) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(La funzione _decode_field_from_words\(...\) ricostruisce il valore corretto in base al tipo) Tj
+T*
+(configurato:) Tj
+T*
+() Tj
+T*
+(* UINT16) Tj
+T*
+(* INT16) Tj
+T*
+(* REAL) Tj
+T*
+(* UINT32) Tj
+T*
+(* INT32) Tj
+T*
+() Tj
+T*
+(Per i tipi a 32 bit viene rispettato anche word_order:) Tj
+T*
+() Tj
+T*
+(* LOW_HIGH) Tj
+T*
+(* HIGH_LOW) Tj
+T*
+() Tj
+T*
+(Questo e' importante perché due PLC o due mappe dati possono rappresentare lo stesso numero) Tj
+T*
+(con ordine word differente.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Stato connessione PLC) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Per ogni PLC il backend mantiene un plc_status con:) Tj
+T*
+() Tj
+T*
+(* ok) Tj
+T*
+(* error) Tj
+T*
+(* ts_ms) Tj
+T*
+() Tj
+T*
+(Questo stato viene usato dal frontend per mostrare se il PLC e' connesso o disconnesso.) Tj
+T*
+() Tj
+T*
+(Se la lettura del PLC fallisce:) Tj
+T*
+() Tj
+T*
+(* lo stato va a ok = false) Tj
+T*
+(* l'errore viene salvato) Tj
+T*
+(* per i campi di default il valore puo' essere restituito come None) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Backoff sui PLC in errore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Per evitare che un PLC guasto o in timeout rallenti troppo il sistema, in core/live.py e') Tj
+T*
+(stato introdotto plc_backoff.) Tj
+T*
+() Tj
+T*
+(Comportamento:) Tj
+T*
+() Tj
+T*
+(* se il PLC risponde bene, torna all'intervallo normale) Tj
+T*
+(* se fallisce, il suo intervallo cresce progressivamente) Tj
+T*
+(* il massimo e' 8 secondi) Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Length 1126 >>
+stream
+BT
+/F1 11 Tf
+1 0 0 1 50 782 Tm
+14 TL
+() Tj
+T*
+(Questo aiuta in scenari come:) Tj
+T*
+() Tj
+T*
+(* PLC spento) Tj
+T*
+(* IP errato) Tj
+T*
+(* cavo scollegato) Tj
+T*
+(* timeout ripetuti) Tj
+T*
+() Tj
+T*
+(Senza backoff, un PLC KO verrebbe colpito continuamente e consumerebbe tempo di rete e CPU) Tj
+T*
+(inutilmente.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Struttura dello snapshot live) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Lo snapshot contiene almeno:) Tj
+T*
+() Tj
+T*
+(* ok) Tj
+T*
+(* timestamp_ms) Tj
+T*
+(* values) Tj
+T*
+(* plc_status) Tj
+T*
+(* machines) Tj
+T*
+(* preventive_alarms) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(`values`) Tj
+T*
+() Tj
+T*
+(Contiene le variabili live indicizzate con chiave:) Tj
+T*
+() Tj
+T*
+(* PLC_ID.NomeVariabile) Tj
+T*
+() Tj
+T*
+(Esempio:) Tj
+T*
+() Tj
+T*
+(* PLC1.GoodCount) Tj
+T*
+(* PLC1.ScrapCount) Tj
+T*
+() Tj
+T*
+(Ogni voce contiene metadati e valore:) Tj
+T*
+() Tj
+T*
+(* type) Tj
+T*
+(* dm) Tj
+T*
+(* bit) Tj
+T*
+(* area) Tj
+T*
+(* access) Tj
+T*
+(* word_order) Tj
+T*
+(* is_default) Tj
+T*
+(* value) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(`machines`) Tj
+T*
+() Tj
+T*
+(build_snapshot_from_parts\(...\) usa la configurazione macchine/stazioni per costruire gli) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Length 1447 >>
+stream
+BT
+/F1 11 Tf
+1 0 0 1 50 782 Tm
+14 TL
+(aggregati della dashboard:) Tj
+T*
+() Tj
+T*
+(* buoni) Tj
+T*
+(* scarti) Tj
+T*
+(* teorici) Tj
+T*
+(* totale) Tj
+T*
+(* Availability) Tj
+T*
+(* Performance) Tj
+T*
+(* Quality) Tj
+T*
+(* OEE) Tj
+T*
+() Tj
+T*
+(Il backend quindi non spedisce solo tag grezzi PLC, ma anche dati gia' pronti per la UI.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Calcolo OEE nella pipeline live) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Per ogni stazione:) Tj
+T*
+() Tj
+T*
+(* good_var default: GoodCount) Tj
+T*
+(* scrap_var default: ScrapCount) Tj
+T*
+(* toric_var tecnico: TeoricCount) Tj
+T*
+() Tj
+T*
+(Il totale pezzi usato nell'OEE e':) Tj
+T*
+() Tj
+T*
+(* good + scrap) Tj
+T*
+() Tj
+T*
+(L'OEE viene calcolato con:) Tj
+T*
+() Tj
+T*
+(* Availability = OperatingTime / PlannedProductionTime) Tj
+T*
+(* Performance = \(IdealCycleTime * TotalCount\) / OperatingTime) Tj
+T*
+(* Quality = GoodCount / TotalCount) Tj
+T*
+() Tj
+T*
+(IdealCycleTime non arriva dal PLC: e' configurato manualmente sulla stazione.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Allarmi preventiva) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Dopo la costruzione dello snapshot, poller_loop\(\) chiama process_preventive_alarms\(snap\).) Tj
+T*
+() Tj
+T*
+(Questa fase:) Tj
+T*
+() Tj
+T*
+(* analizza i valori live correnti) Tj
+T*
+(* aggiorna gli allarmi preventiva) Tj
+T*
+(* restituisce preventive_alarms.active) Tj
+T*
+() Tj
+T*
+(Quindi la preventiva lavora sui dati gia' consolidati nel live, non leggendo direttamente i) Tj
+T*
+(PLC.) Tj
+T*
+() Tj
+T*
+() Tj
+ET
+endstream
+endobj
+9 0 obj
+<< /Length 1737 >>
+stream
+BT
+/F1 11 Tf
+1 0 0 1 50 782 Tm
+14 TL
+(Invio al frontend) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Ogni ciclo del poller:) Tj
+T*
+() Tj
+T*
+(1. aggiorna latest_snapshot) Tj
+T*
+(2. serializza lo snapshot in JSON) Tj
+T*
+(3. lo invia a tutti i websocket registrati) Tj
+T*
+() Tj
+T*
+(Il frontend Angular usa /ws/live per:) Tj
+T*
+() Tj
+T*
+(* aggiornare la dashboard) Tj
+T*
+(* mostrare lo stato connessione PLC) Tj
+T*
+(* aggiornare i gauge) Tj
+T*
+(* popolare i valori live nelle pagine di configurazione) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Perché prima un PLC lento rallentava tutto) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Nel modello precedente il problema principale era il polling di tutti i PLC in modo piu') Tj
+T*
+(seriale e la lettura di molti campi uno per uno.) Tj
+T*
+() Tj
+T*
+(Quindi:) Tj
+T*
+() Tj
+T*
+(* un PLC in timeout aggiungeva latenza ad ogni ciclo) Tj
+T*
+(* un PLC con molti campi faceva molte richieste FINS separate) Tj
+T*
+(* lo snapshot globale arrivava piu' lentamente) Tj
+T*
+() Tj
+T*
+(Le due migliorie piu' importanti introdotte sono:) Tj
+T*
+() Tj
+T*
+(1. worker per-PLC) Tj
+T*
+(2. batch read dei DM contigui) Tj
+T*
+() Tj
+T*
+(Questo non elimina ogni collo di bottiglia, ma cambia molto il comportamento quando hai piu') Tj
+T*
+(PLC o PLC non sempre raggiungibili.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Limiti attuali) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(La pipeline live e' piu' robusta, ma ci sono ancora limiti noti:) Tj
+T*
+() Tj
+T*
+(* i BOOL_BIT vengono ancora letti uno a uno) Tj
+T*
+(* il client FINS crea ancora un socket per richiesta) Tj
+T*
+(* ogni worker ricarica la config a ogni ciclo) Tj
+T*
+(* il websocket invia snapshot completi, non delta) Tj
+T*
+() Tj
+T*
+(Questi punti non impediscono il funzionamento, ma sono le aree naturali di ottimizzazione) Tj
+T*
+(futura.) Tj
+T*
+() Tj
+ET
+endstream
+endobj
+10 0 obj
+<< /Length 1377 >>
+stream
+BT
+/F1 11 Tf
+1 0 0 1 50 782 Tm
+14 TL
+() Tj
+T*
+(Prossimi miglioramenti sensati) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Se in futuro vorrai spingere ancora di piu' le prestazioni, i passi naturali sono:) Tj
+T*
+() Tj
+T*
+(1. raggruppare anche parte delle letture bit quando possibile) Tj
+T*
+(2. riusare socket/client FINS per PLC) Tj
+T*
+(3. evitare il reload completo della config a ogni giro worker) Tj
+T*
+(4. inviare al frontend delta mirati invece di snapshot sempre completi) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Riassunto finale) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(La parte live oggi funziona cosi':) Tj
+T*
+() Tj
+T*
+(* il backend avvia un worker per ogni PLC) Tj
+T*
+(* ogni worker legge il proprio PLC e aggiorna una cache dedicata) Tj
+T*
+(* il poller centrale unisce le cache e costruisce uno snapshot globale) Tj
+T*
+(* lo snapshot viene arricchito con gli allarmi preventiva) Tj
+T*
+(* il backend lo invia ai client Angular via /ws/live) Tj
+T*
+() Tj
+T*
+(Le ottimizzazioni che contano davvero nella versione attuale sono:) Tj
+T*
+() Tj
+T*
+(* separazione del polling per PLC) Tj
+T*
+(* backoff sui PLC in errore) Tj
+T*
+(* lettura batch dei registri DM contigui) Tj
+T*
+() Tj
+T*
+(Questa architettura mantiene un buon equilibrio tra:) Tj
+T*
+() Tj
+T*
+(* semplicita' del codice) Tj
+T*
+(* stabilita' in presenza di PLC offline) Tj
+T*
+(* velocita' di aggiornamento) Tj
+T*
+(* compatibilita' con il frontend esistente) Tj
+ET
+endstream
+endobj
+11 0 obj
+<< /Type /Pages /Kids [12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 19 0 R 20 0 R] /Count 9 >>
+endobj
+12 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 2 0 R >>
+endobj
+13 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 3 0 R >>
+endobj
+14 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 4 0 R >>
+endobj
+15 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 5 0 R >>
+endobj
+16 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 6 0 R >>
+endobj
+17 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 7 0 R >>
+endobj
+18 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 8 0 R >>
+endobj
+19 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 9 0 R >>
+endobj
+20 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 10 0 R >>
+endobj
+21 0 obj
+<< /Type /Catalog /Pages 11 0 R >>
+endobj
+xref
+0 22
+0000000000 65535 f 
+0000000015 00000 n 
+0000000085 00000 n 
+0000001679 00000 n 
+0000003414 00000 n 
+0000005286 00000 n 
+0000006903 00000 n 
+0000008419 00000 n 
+0000009597 00000 n 
+0000011096 00000 n 
+0000012885 00000 n 
+0000014315 00000 n 
+0000014430 00000 n 
+0000014558 00000 n 
+0000014686 00000 n 
+0000014814 00000 n 
+0000014942 00000 n 
+0000015070 00000 n 
+0000015198 00000 n 
+0000015326 00000 n 
+0000015454 00000 n 
+0000015583 00000 n 
+trailer
+<< /Size 22 /Root 21 0 R >>
+startxref
+15634
+%%EOF

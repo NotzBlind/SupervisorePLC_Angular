@@ -1,0 +1,287 @@
+{
+  "auth": {
+    "enabled": true
+  },
+  "debug": {
+    "enabled": false,
+    "source_plc_id": "PLC 3"
+  },
+  "plcs": [
+    {
+      "id": "PLC1",
+      "protocol": "FINS",
+      "fins": {
+        "plc_ip": "192.168.178.200",
+        "plc_node": 200,
+        "plc_port": 9600,
+        "local_node": 201
+      },
+      "dm_fields": [
+        {
+          "name": "ScrapCount",
+          "dm": 212,
+          "data_type": "UINT32",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": true
+        },
+        {
+          "name": "GoodCount",
+          "dm": 210,
+          "data_type": "UINT32",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": true
+        },
+        {
+          "name": "OEE",
+          "dm": 202,
+          "data_type": "REAL",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": false
+        },
+        {
+          "name": "TCM",
+          "dm": 200,
+          "data_type": "REAL",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": true
+        },
+        {
+          "name": "Bool",
+          "dm": 0,
+          "data_type": "BOOL_BIT",
+          "bit": 0,
+          "area": "CIO",
+          "access": "RW",
+          "word_order": "LOW_HIGH",
+          "is_default": false
+        },
+        {
+          "name": "Scrap",
+          "dm": 12,
+          "data_type": "INT32",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": false
+        },
+        {
+          "name": "Good",
+          "dm": 10,
+          "data_type": "INT32",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": false
+        },
+        {
+          "name": "Test",
+          "dm": 100,
+          "data_type": "INT32",
+          "access": "RW",
+          "word_order": "LOW_HIGH",
+          "is_default": false
+        },
+        {
+          "name": "Random",
+          "dm": 1,
+          "data_type": "REAL",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": false
+        },
+        {
+          "name": "LReal",
+          "dm": 3,
+          "data_type": "LREAL",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": false
+        }
+      ],
+      "preventive": {
+        "alarm_output": {
+          "var": "Bool",
+          "on_value": 1,
+          "off_value": 0
+        },
+        "alarms": [
+          {
+            "id": "Prev001",
+            "source_var": "Test",
+            "pre_alarm_value": 5,
+            "trigger_value": 10,
+            "text": "Soglia scarto raggiunta",
+            "tag": "maintenance",
+            "latch": true,
+            "reset_source_on_ack": true
+          },
+          {
+            "id": "Prev002",
+            "source_var": "Scrap",
+            "trigger_value": 15,
+            "text": "Test allarme",
+            "tag": "production",
+            "latch": true,
+            "reset_source_on_ack": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "PLC2",
+      "protocol": "FINS",
+      "fins": {
+        "plc_ip": "192.168.178.202",
+        "plc_node": 202,
+        "plc_port": 9600,
+        "local_node": 201
+      },
+      "dm_fields": [
+        {
+          "name": "TCM",
+          "dm": 200,
+          "data_type": "REAL",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": true
+        },
+        {
+          "name": "GoodCount",
+          "dm": 100,
+          "data_type": "UINT32",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": true
+        },
+        {
+          "name": "ScrapCount",
+          "dm": 212,
+          "data_type": "UINT32",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": true
+        },
+        {
+          "name": "Test",
+          "dm": 500,
+          "data_type": "UINT16",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": false
+        }
+      ]
+    },
+    {
+      "id": "PLC3",
+      "protocol": "MODBUS_TCP",
+      "modbus": {
+        "plc_ip": "192.168.178.200",
+        "plc_port": 502,
+        "unit_id": 1
+      },
+      "dm_fields": [
+        {
+          "name": "TCM",
+          "dm": 223,
+          "data_type": "REAL",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": true
+        },
+        {
+          "name": "OEE",
+          "dm": 78,
+          "data_type": "REAL",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": false
+        },
+        {
+          "name": "GoodCount",
+          "dm": 123,
+          "data_type": "INT16",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": true
+        },
+        {
+          "name": "ScrapCount",
+          "dm": 212,
+          "data_type": "UINT32",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": true
+        },
+        {
+          "name": "BOOL",
+          "dm": 0,
+          "data_type": "BOOL_BIT",
+          "area": "COIL",
+          "access": "RW",
+          "word_order": "LOW_HIGH",
+          "is_default": false
+        },
+        {
+          "name": "Real",
+          "dm": 0,
+          "data_type": "REAL",
+          "access": "RW",
+          "word_order": "LOW_HIGH",
+          "is_default": false
+        },
+        {
+          "name": "LReal",
+          "dm": 2,
+          "data_type": "LREAL",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": false
+        }
+      ]
+    }
+  ],
+  "machines": [
+    {
+      "id": "M1",
+      "name": "Saldatrice",
+      "stations": [
+        {
+          "id": "S1",
+          "name": "Stz1",
+          "plc_id": "PLC1",
+          "good_var": "Test",
+          "scrap_var": "Test",
+          "cycle_time_var": "",
+          "planned_time_var": "",
+          "run_time_var": "",
+          "down_time_var": "",
+          "planned_time_scale": 1.0,
+          "run_time_scale": 1.0,
+          "down_time_scale": 1.0
+        }
+      ]
+    },
+    {
+      "id": "M2",
+      "name": "Bobinatrice",
+      "stations": [
+        {
+          "id": "B1",
+          "name": "Bobinatrice",
+          "plc_id": "PLC3",
+          "good_var": "GoodCount",
+          "scrap_var": "ScrapCount",
+          "cycle_time_var": "",
+          "planned_time_var": "",
+          "run_time_var": "",
+          "down_time_var": "",
+          "planned_time_scale": 1.0,
+          "run_time_scale": 1.0,
+          "down_time_scale": 1.0
+        }
+      ]
+    }
+  ]
+}

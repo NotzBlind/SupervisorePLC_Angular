@@ -1,0 +1,15 @@
+TEST REPORT
+===========
+
+Controlli eseguiti in questo ambiente:
+- ispezione backend FastAPI e vecchio frontend JS: OK
+- allineamento endpoint API: OK
+- allineamento websocket /ws/live al formato reale snapshot.values: OK
+- ricostruzione pagina Configurazione PLC con tab PLC + tabella campi + tabella Live: OK
+- eliminato l'uso del template alias che causava errori NG9: OK
+
+Limite di questo ambiente:
+- non è stato possibile eseguire npm install / ng build perché il container non ha accesso rete per scaricare dipendenze Angular mancanti.
+
+Nota operativa importante:
+- per testare questa build sul PC locale, avvia il backend senza --reload se frontend-angular è dentro la stessa cartella del progetto.

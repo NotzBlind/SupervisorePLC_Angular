@@ -1,0 +1,69 @@
+<div class="modal-backdrop" *ngIf="open" (click)="close()"></div>
+
+<section class="modal" *ngIf="open">
+  <div class="modal-head">
+    <h2></h2>
+    <button class="icon" type="button" (click)="close()" aria-label="Chiudi login">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path [attr.d]="icons.close" />
+      </svg>
+    </button>
+  </div>
+
+  <div class="login-form">
+    <h3 class="login-title">Supervisore</h3>
+
+    <div class="login-conflict" *ngIf="sessionConflictOpen()">
+      <strong>Sessione attiva in un altro dispositivo</strong>
+      <p>Vuoi disconnetterlo e continuare con questo login?</p>
+      <div class="actions wrap login-conflict-actions">
+        <button class="primary" type="button" (click)="confirmForceLogin()" [disabled]="loginLoading()">Si</button>
+        <button type="button" (click)="cancelForceLogin()" [disabled]="loginLoading()">No</button>
+      </div>
+    </div>
+
+    <input
+      [(ngModel)]="username"
+      autocomplete="username"
+      placeholder="Username"
+      [disabled]="loginLoading()"
+    />
+
+    <div class="password-row">
+      <input
+        [(ngModel)]="password"
+        [type]="passwordVisible() ? 'text' : 'password'"
+        autocomplete="current-password"
+        placeholder="Password"
+        [disabled]="loginLoading()"
+        (keyup.enter)="login()"
+      />
+      <button
+        class="password-toggle"
+        type="button"
+        [attr.aria-label]="passwordVisible() ? 'Nascondi password' : 'Mostra password'"
+        [title]="passwordVisible() ? 'Nascondi password' : 'Mostra password'"
+        (mousedown)="$event.preventDefault()"
+        (click)="togglePasswordVisibility($event)">
+        <svg *ngIf="!passwordVisible()" viewBox="0 0 24 24" aria-hidden="true">
+          <path [attr.d]="icons.showPassword" />
+        </svg>
+        <svg *ngIf="passwordVisible()" viewBox="0 0 24 24" aria-hidden="true">
+          <path [attr.d]="icons.hidePassword" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="error centered" *ngIf="loginError()">{{ loginError() }}</div>
+
+    <button class="primary login-submit" *ngIf="!sessionConflictOpen()" type="button" (click)="login()" [disabled]="loginLoading()">Login</button>
+
+    <div class="spinner-wrap" *ngIf="loginLoading()">
+      <div class="spinner"></div>
+    </div>
+  </div>
+
+  <div class="actions login-actions">
+    <button type="button" (click)="close()">Annulla</button>
+  </div>
+</section>

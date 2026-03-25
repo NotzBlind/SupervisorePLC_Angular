@@ -1,0 +1,66 @@
+{
+  "PLC1": {
+    "alarm_output": {
+      "var": "Bool",
+      "on_value": 1,
+      "off_value": 0
+    },
+    "alarms": [
+      {
+        "id": "Prev001",
+        "source_var": "Test",
+        "pre_alarm_value": 5,
+        "trigger_value": 10,
+        "text": "Soglia scarto raggiunta",
+        "tag": "maintenance",
+        "enabled": true,
+        "reset_source_on_ack": true
+      },
+      {
+        "id": "Prev002",
+        "source_var": "Scrap",
+        "trigger_value": 15,
+        "text": "Test allarme",
+        "tag": "production",
+        "enabled": true,
+        "reset_source_on_ack": false,
+        "pre_alarm_value": null
+      }
+    ]
+  },
+  "PLC2": {
+    "alarm_output": {
+      "var": "",
+      "on_value": 1,
+      "off_value": 0
+    },
+    "alarms": [
+      {
+        "id": "Test001",
+        "source_var": "Test",
+        "pre_alarm_value": 5,
+        "trigger_value": 10,
+        "text": "Questo é un test del secondo PLC",
+        "tag": "maintenance",
+        "enabled": true,
+        "reset_source_on_ack": false
+      }
+    ]
+  },
+  "PLC 3": {
+    "alarm_output": {
+      "var": "",
+      "on_value": 1,
+      "off_value": 0
+    },
+    "alarms": []
+  },
+  "PLC3": {
+    "alarm_output": {
+      "var": "",
+      "on_value": 1,
+      "off_value": 0
+    },
+    "alarms": []
+  }
+}

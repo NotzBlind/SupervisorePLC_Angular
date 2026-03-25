@@ -1,0 +1,4 @@
+fastapi>=0.110
+pydantic>=2.7
+uvicorn[standard]>=0.24
+openpyxl>=3.1

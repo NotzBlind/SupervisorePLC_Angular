@@ -1,0 +1,159 @@
+<div class="app-root" [attr.data-theme]="prefs.resolvedTheme()">
+  <div class="shell">
+    <aside class="sidebar" [class.open]="sidebarOpen()">
+      <div class="brand">
+        <div>
+          <div class="title">Supervisore PLC</div>
+          <div class="subtitle">Frontend Angular stabile</div>
+        </div>
+        <button class="icon only-mobile" type="button" (click)="sidebarOpen.set(false)" aria-label="Chiudi menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path [attr.d]="icons.close" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="userbox">
+        <div class="userline">{{ auth.displayName() }}</div>
+        <div class="roleline">{{ auth.roleLabel() }}</div>
+        <div class="shift-banner" [class.active]="hasActiveShift()" [class.inactive]="!hasActiveShift()">
+          <span class="shift-banner-label">{{ currentShiftStatusLabel() }}</span>
+          <strong *ngIf="hasActiveShift()">{{ currentShiftLabel() }}</strong>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" (click)="sidebarOpen.set(false)">Home</a>
+        <a *ngIf="auth.canAdmin()" routerLink="/config" routerLinkActive="active" (click)="sidebarOpen.set(false)">
+          <span>Configurazione PLC</span>
+          <span *ngIf="hasConfigWarnings()" class="nav-alert-dot" [attr.aria-label]="'Avvisi PLC: ' + configWarningCount()" [title]="'Avvisi PLC: ' + configWarningCount()"></span>
+        </a>
+        <a *ngIf="auth.canAdmin()" routerLink="/machines" routerLinkActive="active" (click)="sidebarOpen.set(false)">Gestione macchine</a>
+        <a *ngIf="auth.canAdmin()" routerLink="/users" routerLinkActive="active" (click)="sidebarOpen.set(false)">Gestione utenti</a>
+        <a *ngIf="auth.canSeeLogs()" routerLink="/logs" routerLinkActive="active" (click)="sidebarOpen.set(false)">Log</a>
+        <a routerLink="/history" routerLinkActive="active" (click)="sidebarOpen.set(false)">Storico</a>
+        <a *ngIf="canUseChat()" routerLink="/chat" routerLinkActive="active" (click)="openChat()">
+          <span>Chat</span>
+          <span *ngIf="chat.unread()" class="nav-badge">{{ chat.unread() }}</span>
+        </a>
+        <a *ngIf="canShowPreventiveMenu()" routerLink="/preventive" routerLinkActive="active" (click)="sidebarOpen.set(false)">Preventiva</a>
+        <a *ngIf="auth.canAdmin()" routerLink="/shifts" routerLinkActive="active" (click)="sidebarOpen.set(false)">Turni</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="clock-box">
+          <div class="clock-time">{{ currentTime() }}</div>
+          <div class="clock-date">{{ currentDate() }}</div>
+        </div>
+        <div class="sidebar-tools">
+          <button
+            type="button"
+            class="settings-fab"
+            (click)="cycleTheme()"
+            [attr.aria-label]="themeButtonLabel()"
+            [title]="themeButtonLabel()">
+            <span class="tool-icon" *ngIf="prefs.theme() === 'light'">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path [attr.d]="icons.themeLight" />
+              </svg>
+            </span>
+            <span class="tool-icon" *ngIf="prefs.theme() === 'dark'">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path [attr.d]="icons.themeDark" />
+              </svg>
+            </span>
+            <span class="tool-icon" *ngIf="prefs.theme() === 'automatico'">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path [attr.d]="icons.themeAutomatic" />
+              </svg>
+            </span>
+          </button>
+          <button
+            type="button"
+            class="settings-fab"
+            (click)="openSettingsPage()"
+            aria-label="Apri impostazioni"
+            title="Impostazioni">
+            <span class="tool-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path [attr.d]="icons.settings" />
+              </svg>
+            </span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="backdrop" *ngIf="sidebarOpen()" (click)="sidebarOpen.set(false)"></div>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="top-left">
+          <button class="icon only-mobile" type="button" (click)="sidebarOpen.set(true)" aria-label="Apri menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path [attr.d]="icons.menu" />
+            </svg>
+          </button>
+          <div class="welcome-block">
+            <h1>Buonasera, {{ auth.displayName() }}</h1>
+            <p>Ruolo: {{ auth.roleLabel() }}</p>
+          </div>
+        </div>
+
+        <div class="top-right">
+          <span class="status" [class.ok]="auth.isLoggedIn()">{{ auth.statusText() }}</span>
+          <button class="primary" *ngIf="!auth.isLoggedIn() && auth.authEnabled()" (click)="openLogin()">Login</button>
+          <button *ngIf="auth.isLoggedIn()" (click)="logout()">Logout</button>
+        </div>
+      </header>
+
+      <div
+        class="toast"
+        *ngIf="toast.toast()"
+        [class.success]="toast.toast()?.type === 'success'"
+        [class.error]="toast.toast()?.type === 'error'"
+        [class.info]="toast.toast()?.type === 'info'">
+        <span class="toast-dot"></span>
+        <span>{{ toast.toast()?.text }}</span>
+      </div>
+
+      <div class="idle-banner" *ngIf="showIdleBanner()">
+        Sessione in scadenza - logout tra {{ idleCountdown() }}s
+      </div>
+
+      <router-outlet></router-outlet>
+    </main>
+  </div>
+
+  <app-login-modal
+    [open]="loginOpen()"
+    (closed)="loginOpen.set(false)"
+    (loggedIn)="handleLoginSuccess()"
+  />
+
+  <section
+    class="preventive-alert-stack"
+    *ngIf="persistentPreventiveAlerts().length"
+  >
+    <article
+      class="preventive-alert"
+      [class.prealarm]="preventiveBannerState() === 'prealarm'"
+      [class.alarm]="preventiveBannerState() !== 'prealarm'"
+    >
+      <div class="preventive-alert-head">
+        <strong>{{ preventiveBannerTitle() }}</strong>
+        <button class="icon" type="button" (click)="dismissPersistentAlerts()" aria-label="Chiudi banner">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path [attr.d]="icons.close" />
+          </svg>
+        </button>
+      </div>
+      <div class="preventive-alert-body">
+        <div>{{ preventiveBannerDetail() }}</div>
+      </div>
+      <div class="actions wrap">
+        <button class="primary" type="button" (click)="openPreventivePage()">Apri Preventiva</button>
+      </div>
+    </article>
+  </section>
+</div>
