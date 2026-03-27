@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { DecimalPipe, NgFor, NgIf } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NgxEchartsDirective, provideEcharts } from 'ngx-echarts';
@@ -7,7 +7,7 @@ import { PageShellComponent } from '../shared/page-shell.component';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { ToastService } from '../core/toast.service';
-import { LiveMachineSummary, MachineRecord, PreventiveAlarm, ShiftDashboardResponse } from '../core/models';
+import { LiveMachineSummary, MachineRecord, PreventiveAlarm } from '../core/models';
 
 @Component({
   standalone: true,
@@ -47,23 +47,23 @@ import { LiveMachineSummary, MachineRecord, PreventiveAlarm, ShiftDashboardRespo
         </div>
 
         <div class="gauge-grid">
-          <div class="gauge-card" *ngFor="let gauge of gauges()">
-            <div echarts class="gauge-chart" [options]="gaugeOption(gauge)"></div>
+          <div class="gauge-card" *ngFor="let gauge of gaugeCards(); trackBy: trackGauge">
+            <div echarts class="gauge-chart" [options]="gauge.baseOption" [merge]="gauge.mergeOption"></div>
           </div>
         </div>
 
         <div class="stats-grid">
           <div class="stat">
             <span>Pezzi buoni</span>
-            <strong>{{ metrics().good | number:'1.0-0' }}</strong>
+            <strong>{{ displayedStats().good | number:'1.0-0' }}</strong>
           </div>
           <div class="stat">
             <span>Pezzi scarto</span>
-            <strong>{{ metrics().scrap | number:'1.0-0' }}</strong>
+            <strong>{{ displayedStats().scrap | number:'1.0-0' }}</strong>
           </div>
         <div class="stat">
           <span>Totale pezzi</span>
-          <strong>{{ metrics().total | number:'1.0-0' }}</strong>
+          <strong>{{ displayedStats().total | number:'1.0-0' }}</strong>
         </div>
         </div>
 
@@ -275,15 +275,16 @@ import { LiveMachineSummary, MachineRecord, PreventiveAlarm, ShiftDashboardRespo
   `],
 })
 export class HomePageComponent {
-  private static readonly SHIFT_DASHBOARD_REFRESH_MS = 3_600_000;
+  private static readonly GAUGE_RED_MAX = 40;
+  private static readonly GAUGE_ORANGE_MAX = 70;
   private readonly api = inject(ApiService);
-  private readonly destroyRef = inject(DestroyRef);
   readonly auth = inject(AuthService);
   readonly toast = inject(ToastService);
 
   readonly machines = signal<MachineRecord[]>([]);
   readonly activeManual = signal<PreventiveAlarm[]>([]);
-  readonly shiftDashboard = signal<ShiftDashboardResponse | null>(null);
+  readonly stableLiveMachines = signal<Record<string, LiveMachineSummary>>({});
+  readonly stablePreventiveAlarms = signal<PreventiveAlarm[]>([]);
 
   readonly mode = signal<'machine' | 'station'>('machine');
   readonly selectedId = signal('');
@@ -291,6 +292,17 @@ export class HomePageComponent {
   readonly resetOpen = signal(false);
   readonly resetError = signal('');
   readonly resetTargetId = signal('');
+  readonly displayedGaugeMetrics = signal({
+    oee: 0,
+    availability: 0,
+    performance: 0,
+    quality: 0,
+  });
+  readonly displayedStats = signal({
+    good: 0,
+    scrap: 0,
+    total: 0,
+  });
 
   resetUsername = '';
   resetPassword = '';
@@ -298,16 +310,6 @@ export class HomePageComponent {
   constructor() {
     void this.loadMachines();
     void this.refreshActive();
-    void this.refreshShiftDashboard();
-
-    const refreshTimer = setInterval(() => {
-      void this.refreshShiftDashboard();
-    }, HomePageComponent.SHIFT_DASHBOARD_REFRESH_MS);
-    this.destroyRef.onDestroy(() => clearInterval(refreshTimer));
-
-    const authRefresh = () => { void this.refreshShiftDashboard(); };
-    window.addEventListener('auth-token-changed', authRefresh);
-    this.destroyRef.onDestroy(() => window.removeEventListener('auth-token-changed', authRefresh));
 
     effect(() => {
       const currentOptions = this.options();
@@ -316,10 +318,68 @@ export class HomePageComponent {
         this.selectedId.set(currentOptions[0].id);
       }
     }, { allowSignalWrites: true });
+
+    effect(() => {
+      const m = this.metrics();
+      const next = {
+        oee: Number(m.oee || 0),
+        availability: Number(m.availability || 0),
+        performance: Number(m.performance || 0),
+        quality: Number(m.quality || 0),
+      };
+      const current = this.displayedGaugeMetrics();
+      if (
+        current.oee === next.oee &&
+        current.availability === next.availability &&
+        current.performance === next.performance &&
+        current.quality === next.quality
+      ) {
+        return;
+      }
+      this.displayedGaugeMetrics.set(next);
+    }, { allowSignalWrites: true });
+
+    effect(() => {
+      const m = this.metrics();
+      const next = {
+        good: Number(m.good || 0),
+        scrap: Number(m.scrap || 0),
+        total: Number(m.total || 0),
+      };
+      const current = this.displayedStats();
+      if (
+        current.good === next.good &&
+        current.scrap === next.scrap &&
+        current.total === next.total
+      ) {
+        return;
+      }
+      this.displayedStats.set(next);
+    }, { allowSignalWrites: true });
+
+    effect(() => {
+      const machines = this.liveMachineMap();
+      if (!Object.keys(machines).length) {
+        return;
+      }
+      this.stableLiveMachines.set(machines);
+    }, { allowSignalWrites: true });
+
+    effect(() => {
+      const alarms = this.livePreventiveAlarms();
+      const current = this.stablePreventiveAlarms();
+      if (this.sameAlarmList(current, alarms)) {
+        return;
+      }
+      this.stablePreventiveAlarms.set(alarms);
+    }, { allowSignalWrites: true });
+
   }
 
+  readonly livePreventiveAlarms = computed(() => this.api.liveSnapshot()?.preventive_alarms?.active || []);
+
   readonly activeAlarms = computed(() => {
-    const live = this.api.liveSnapshot()?.preventive_alarms?.active || [];
+    const live = this.stablePreventiveAlarms();
     return live.length ? live : this.activeManual();
   });
 
@@ -328,11 +388,11 @@ export class HomePageComponent {
   });
 
   readonly displayMachineMap = computed<Record<string, LiveMachineSummary>>(() => {
-    const shift = this.shiftDashboard();
-    if (shift?.shift) {
-      return shift.machines || {};
+    const liveMachines = this.liveMachineMap();
+    if (Object.keys(liveMachines).length) {
+      return liveMachines;
     }
-    return this.liveMachineMap();
+    return this.stableLiveMachines();
   });
 
   readonly effectiveSelectedId = computed(() => {
@@ -384,12 +444,6 @@ export class HomePageComponent {
     return this.options().find((x) => x.id === this.effectiveSelectedId())?.label || '';
   });
 
-  readonly currentShiftLabel = computed(() => {
-    const shift = this.shiftDashboard()?.shift;
-    if (!shift) return 'Fuori turno';
-    return `${shift.name} · ${shift.start_time} - ${shift.end_time}`;
-  });
-
   readonly metrics = computed(() => {
     const machineMap = this.displayMachineMap();
     const mode = this.mode();
@@ -425,7 +479,7 @@ export class HomePageComponent {
   });
 
   readonly gauges = computed(() => {
-    const m = this.metrics();
+    const m = this.displayedGaugeMetrics();
     return [
       { label: 'OEE%', value: this.clamp(m.oee) },
       { label: 'A%', value: this.clamp(m.availability) },
@@ -434,11 +488,17 @@ export class HomePageComponent {
     ];
   });
 
-  gaugeOption(gauge: { label: string; value: number }): EChartsOption {
-    const value = this.clamp(gauge.value);
-    const color = value >= 85 ? '#22c55e' : value >= 60 ? '#f59e0b' : '#ef4444';
+  readonly gaugeCards = computed(() =>
+    this.gauges().map((gauge) => ({
+      key: gauge.label,
+      baseOption: this.gaugeBaseOption(gauge.label),
+      mergeOption: this.gaugeMergeOption(gauge),
+    })),
+  );
+
+  gaugeBaseOption(label: string): EChartsOption {
     return {
-      animation: true,
+      animation: false,
       series: [
         {
           type: 'gauge',
@@ -452,7 +512,6 @@ export class HomePageComponent {
             show: true,
             width: 18,
             roundCap: true,
-            itemStyle: { color },
           },
           axisLine: {
             lineStyle: {
@@ -470,9 +529,8 @@ export class HomePageComponent {
             show: false,
           },
           detail: {
-            valueAnimation: true,
+            valueAnimation: false,
             offsetCenter: [0, '8%'],
-            formatter: () => `${value.toFixed(1)}%`,
             color: '#f8fafc',
             fontSize: 22,
             fontWeight: 800,
@@ -482,6 +540,28 @@ export class HomePageComponent {
             color: '#cbd5e1',
             fontSize: 12,
             fontWeight: 700,
+          },
+          itemStyle: {
+            shadowBlur: 18,
+            shadowColor: 'rgba(255,255,255,0.06)',
+          },
+          data: [{ value: 0, name: label }],
+        },
+      ],
+    };
+  }
+
+  gaugeMergeOption(gauge: { label: string; value: number }): EChartsOption {
+    const value = this.clamp(gauge.value);
+    const color = this.gaugeColor(value);
+    return {
+      series: [
+        {
+          progress: {
+            itemStyle: { color },
+          },
+          detail: {
+            formatter: () => `${value.toFixed(1)}%`,
           },
           itemStyle: {
             shadowBlur: 18,
@@ -510,15 +590,6 @@ export class HomePageComponent {
     }
   }
 
-  async refreshShiftDashboard(): Promise<void> {
-    try {
-      const response = await this.api.getDashboardCurrentShift();
-      this.shiftDashboard.set(response);
-    } catch {
-      this.shiftDashboard.set(null);
-    }
-  }
-
   onModeChange(value: 'machine' | 'station'): void {
     this.mode.set(value);
     this.selectedId.set('');
@@ -526,6 +597,10 @@ export class HomePageComponent {
 
   trackOption(_: number, option: { id: string }): string {
     return option.id;
+  }
+
+  trackGauge(_: number, gauge: { key: string }): string {
+    return gauge.key;
   }
 
   reset(item: PreventiveAlarm): void {
@@ -614,6 +689,43 @@ export class HomePageComponent {
 
   private clamp(value: number): number {
     return Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
+  }
+
+  private gaugeColor(value: number): string {
+    if (value >= HomePageComponent.GAUGE_ORANGE_MAX) {
+      return '#22c55e';
+    }
+    if (value > HomePageComponent.GAUGE_RED_MAX) {
+      return '#f59e0b';
+    }
+    return '#ef4444';
+  }
+
+  private sameAlarmList(a: PreventiveAlarm[], b: PreventiveAlarm[]): boolean {
+    if (a.length !== b.length) {
+      return false;
+    }
+    for (let index = 0; index < a.length; index += 1) {
+      if (this.alarmSignature(a[index]) !== this.alarmSignature(b[index])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private alarmSignature(item: PreventiveAlarm | undefined): string {
+    const entry = item as any;
+    return [
+      String(entry?.id || ''),
+      String(entry?.alarm_id || ''),
+      String(entry?.plc_id || ''),
+      String(entry?.state || ''),
+      String(entry?.text || ''),
+      String(entry?.ts || ''),
+      String(entry?.active_since || ''),
+      String(entry?.counter_value ?? ''),
+      String(entry?.trigger ?? ''),
+    ].join('|');
   }
 
   private formatAlarmTimestamp(value: unknown): string {

@@ -41,6 +41,7 @@
           "bit": 0,
           "area": "CIO",
           "access": "RW",
+          "word_order": "LOW_HIGH",
           "is_default": false
         },
         {
@@ -79,6 +80,22 @@
           "name": "LReal",
           "dm": 3,
           "data_type": "LREAL",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": false
+        },
+        {
+          "name": "RunTime",
+          "dm": 214,
+          "data_type": "INT32",
+          "access": "R",
+          "word_order": "LOW_HIGH",
+          "is_default": false
+        },
+        {
+          "name": "DownTime",
+          "dm": 216,
+          "data_type": "INT32",
           "access": "R",
           "word_order": "LOW_HIGH",
           "is_default": false
@@ -168,6 +185,7 @@
           "data_type": "BOOL_BIT",
           "area": "COIL",
           "access": "RW",
+          "word_order": "LOW_HIGH",
           "is_default": false
         },
         {
