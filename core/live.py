@@ -5,11 +5,12 @@ import json
 import math
 import time
 import traceback
+from datetime import datetime
 from typing import Any, Dict, Optional, Set
 
 from fastapi import WebSocket
 
-from .db import insert_production_sample
+from .db import archive_old_production_samples, get_last_production_sample, insert_production_sample
 from .runtime import build_snapshot_from_parts, read_plc_snapshot, reset_plc_client
 from .preventive_alarms import process_preventive_alarms
 from .storage import load_config
@@ -29,6 +30,19 @@ plc_backoff: Dict[str, float] = {}
 poller_task: Optional[asyncio.Task] = None
 _last_sample_written_ms: Dict[str, int] = {}
 _PRODUCTION_SAMPLE_INTERVAL_MS = 10_000
+_last_archive_run_ms = 0
+_ARCHIVE_RUN_INTERVAL_MS = 60_000
+
+
+def _sample_signature(sample: Dict[str, float | int | None]) -> tuple:
+    return (
+        sample.get("good_count"),
+        sample.get("scrap_count"),
+        sample.get("planned_value"),
+        sample.get("run_value"),
+        sample.get("down_value"),
+        sample.get("oee"),
+    )
 
 
 def set_runtime_intervals(*, live_poll_interval_ms: int | None = None, production_sample_interval_ms: int | None = None) -> None:
@@ -37,6 +51,12 @@ def set_runtime_intervals(*, live_poll_interval_ms: int | None = None, productio
         POLL_INTERVAL_MS = max(100, int(live_poll_interval_ms))
     if production_sample_interval_ms is not None:
         _PRODUCTION_SAMPLE_INTERVAL_MS = max(1000, int(production_sample_interval_ms))
+
+
+def set_archive_interval_ms(value: int | None) -> None:
+    global _ARCHIVE_RUN_INTERVAL_MS
+    if value is not None:
+        _ARCHIVE_RUN_INTERVAL_MS = max(1000, int(value))
 
 
 def _json_safe(value: Any) -> Any:
@@ -287,15 +307,29 @@ def _num(value: Any) -> float | None:
 
 
 async def _capture_production_samples(cfg, snap: Dict[str, Any], *, now_ms: int) -> None:
+    global _last_archive_run_ms
     values = dict(snap.get("values") or {})
     plc_status = dict(snap.get("plc_status") or {})
+    machines_snapshot = dict(snap.get("machines") or {})
     per_plc: Dict[str, Dict[str, float | int | None]] = {}
 
     for machine in (getattr(cfg, "machines", None) or []):
+        machine_live = machines_snapshot.get(getattr(machine, "id", ""), {}) or {}
+        stations_live = list(machine_live.get("stations") or [])
         for station in (getattr(machine, "stations", None) or []):
             plc_id = str(getattr(station, "plc_id", "") or "").strip()
             if not plc_id or not bool((plc_status.get(plc_id) or {}).get("ok")):
                 continue
+
+            station_live = next(
+                (
+                    item
+                    for item in stations_live
+                    if str(item.get("plc_id") or "").strip() == plc_id
+                    or str(item.get("id") or "").strip() == str(getattr(station, "id", "") or "").strip()
+                ),
+                {},
+            )
 
             sample = per_plc.setdefault(
                 plc_id,
@@ -305,6 +339,7 @@ async def _capture_production_samples(cfg, snap: Dict[str, Any], *, now_ms: int)
                     "planned_value": None,
                     "run_value": None,
                     "down_value": None,
+                    "oee": None,
                 },
             )
 
@@ -325,15 +360,25 @@ async def _capture_production_samples(cfg, snap: Dict[str, Any], *, now_ms: int)
                     continue
                 sample[sample_key] = int(parsed) if sample_key.endswith("_count") else float(parsed)
 
+            station_oee = _num(station_live.get("oee"))
+            if station_oee is not None:
+                sample["oee"] = float(station_oee)
+
     for plc_id, sample in per_plc.items():
         if now_ms - int(_last_sample_written_ms.get(plc_id) or 0) < _PRODUCTION_SAMPLE_INTERVAL_MS:
+            continue
+
+        last_sample = await asyncio.to_thread(get_last_production_sample, plc_id=plc_id)
+        if last_sample is not None and _sample_signature(last_sample) == _sample_signature(sample):
+            _last_sample_written_ms[plc_id] = now_ms
             continue
 
         await asyncio.to_thread(
             insert_production_sample,
             plc_id=plc_id,
+            ts=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             tcm=None,
-            oee=None,
+            oee=sample.get("oee"),
             good_count=sample.get("good_count"),
             scrap_count=sample.get("scrap_count"),
             planned_value=sample.get("planned_value"),
@@ -341,3 +386,7 @@ async def _capture_production_samples(cfg, snap: Dict[str, Any], *, now_ms: int)
             down_value=sample.get("down_value"),
         )
         _last_sample_written_ms[plc_id] = now_ms
+
+    if now_ms - int(_last_archive_run_ms or 0) >= _ARCHIVE_RUN_INTERVAL_MS:
+        await asyncio.to_thread(archive_old_production_samples)
+        _last_archive_run_ms = now_ms

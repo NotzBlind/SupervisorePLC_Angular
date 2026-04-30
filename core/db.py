@@ -1,14 +1,74 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from datetime import datetime, timedelta, time as dt_time
 from pathlib import Path
 from typing import Optional
+from .archive_db import get_archive_backend
 
 APP_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = APP_DIR / "data"
 DB_PATH = DATA_DIR / "supervisore.db"
+_history_archive_config: dict[str, object] = {
+    "enabled": False,
+    "provider": "mysql",
+    "host": "",
+    "port": 3306,
+    "user": "",
+    "password": "",
+    "database": "",
+    "table": "production_samples_archive",
+    "sqlite_retention_days": 7,
+    "batch_size": 500,
+    "archive_interval_ms": 60000,
+}
+
+
+def _history_archive_enabled() -> bool:
+    return bool(_history_archive_config.get("enabled"))
+
+
+def set_history_archive_config(config: dict[str, object] | None) -> None:
+    global _history_archive_config
+    payload = dict(config or {})
+    _history_archive_config = {
+        "enabled": bool(payload.get("enabled")),
+        "provider": str(payload.get("provider") or "mysql").strip().lower() or "mysql",
+        "host": str(payload.get("host") or "").strip(),
+        "port": int(payload.get("port") or 3306),
+        "user": str(payload.get("user") or "").strip(),
+        "password": str(payload.get("password") or ""),
+        "database": str(payload.get("database") or "").strip(),
+        "table": str(payload.get("table") or "production_samples_archive").strip() or "production_samples_archive",
+        "sqlite_retention_days": max(1, int(payload.get("sqlite_retention_days") or 7)),
+        "batch_size": max(100, min(5000, int(payload.get("batch_size") or 500))),
+        "archive_interval_ms": max(1000, min(86400000, int(payload.get("archive_interval_ms") or 60000))),
+    }
+
+
+def _history_mysql_settings() -> dict[str, object]:
+    return dict(_history_archive_config)
+
+
+def _history_archive_retention_days() -> int:
+    return max(1, int(_history_archive_config.get("sqlite_retention_days") or 7))
+
+
+def _history_archive_batch_size() -> int:
+    return max(100, min(5000, int(_history_archive_config.get("batch_size") or 500)))
+
+
+def _history_archive_backend():
+    return get_archive_backend(_history_mysql_settings())
+
+
+def ensure_history_archive_ready() -> None:
+    backend = _history_archive_backend()
+    if backend is None:
+        return
+    backend.ensure_ready()
 
 
 def _encode_machine_ids(machine_ids: list[str] | None) -> str | None:
@@ -302,6 +362,11 @@ def init_db() -> None:
 
     finally:
         conn.close()
+
+    try:
+        ensure_history_archive_ready()
+    except Exception:
+        pass
 
 
 # ============================================================
@@ -657,6 +722,7 @@ def update_user_password(username: str, password_hash: str) -> None:
 def insert_production_sample(
     *,
     plc_id: str,
+    ts: str | None = None,
     tcm: float | None,
     oee: float | None,
     good_count: int | None,
@@ -667,25 +733,88 @@ def insert_production_sample(
 ) -> None:
     conn = get_conn()
     try:
+        sample_ts = str(ts or datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         conn.execute(
             """
             INSERT INTO production_samples(
-              plc_id, tcm, oee, good_count, scrap_count, planned_value, run_value, down_value
+              plc_id, ts, tcm, oee, good_count, scrap_count, planned_value, run_value, down_value
             )
-            VALUES(?,?,?,?,?,?,?,?);
+            VALUES(?,?,?,?,?,?,?,?,?);
             """,
-            (plc_id, tcm, oee, good_count, scrap_count, planned_value, run_value, down_value),
+            (plc_id, sample_ts, tcm, oee, good_count, scrap_count, planned_value, run_value, down_value),
         )
         conn.commit()
     finally:
         conn.close()
 
 
-def get_production_baselines(*, plc_ids: list[str], at_ts: str) -> dict[str, dict]:
+def get_last_production_sample(*, plc_id: str) -> dict | None:
     conn = get_conn()
     try:
-        out: dict[str, dict] = {}
-        seen: set[str] = set()
+        row = conn.execute(
+            """
+            SELECT plc_id, ts, tcm, oee, good_count, scrap_count, planned_value, run_value, down_value
+            FROM production_samples
+            WHERE plc_id=?
+            ORDER BY ts DESC, id DESC
+            LIMIT 1;
+            """,
+            (plc_id,),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def archive_old_production_samples() -> int:
+    backend = _history_archive_backend()
+    if backend is None:
+        return 0
+
+    retention_limit = (datetime.now() - timedelta(days=_history_archive_retention_days())).strftime("%Y-%m-%d %H:%M:%S")
+    batch_size = _history_archive_batch_size()
+
+    sqlite_conn = get_conn()
+    archived = 0
+    try:
+        rows = sqlite_conn.execute(
+            """
+            SELECT id, plc_id, ts, tcm, oee, good_count, scrap_count, planned_value, run_value, down_value
+            FROM production_samples
+            WHERE ts < ?
+            ORDER BY ts ASC, id ASC
+            LIMIT ?;
+            """,
+            (retention_limit, batch_size),
+        ).fetchall()
+        if not rows:
+            return 0
+
+        backend.archive_rows([dict(row) for row in rows])
+
+        sqlite_conn.executemany(
+            "DELETE FROM production_samples WHERE id=?;",
+            [(int(row["id"]),) for row in rows],
+        )
+        sqlite_conn.commit()
+        archived = len(rows)
+        return archived
+    except Exception:
+        try:
+            sqlite_conn.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        sqlite_conn.close()
+
+
+def get_production_baselines(*, plc_ids: list[str], at_ts: str) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    seen: set[str] = set()
+
+    conn = get_conn()
+    try:
         for plc_id in plc_ids:
             key = str(plc_id or "").strip()
             if not key or key in seen:
@@ -717,10 +846,16 @@ def get_production_baselines(*, plc_ids: list[str], at_ts: str) -> dict[str, dic
 
             if row is not None:
                 out[key] = dict(row)
-
-        return out
     finally:
         conn.close()
+
+    backend = _history_archive_backend()
+    if backend is not None:
+        for key, row in backend.get_production_baselines(plc_ids=plc_ids, at_ts=at_ts).items():
+            if key not in out:
+                out[key] = row
+
+    return out
 
 
 def list_production_samples(
@@ -731,24 +866,24 @@ def list_production_samples(
     limit: int = 5000,
 ) -> list[dict]:
     limit = max(1, min(int(limit), 20000))
-    where_parts: list[str] = []
-    params: list[object] = []
+    sqlite_where_parts: list[str] = []
+    sqlite_params: list[object] = []
 
     cleaned_plc_ids = [str(item or "").strip() for item in (plc_ids or []) if str(item or "").strip()]
     if cleaned_plc_ids:
-        placeholders = ",".join("?" for _ in cleaned_plc_ids)
-        where_parts.append(f"plc_id IN ({placeholders})")
-        params.extend(cleaned_plc_ids)
+        sqlite_placeholders = ",".join("?" for _ in cleaned_plc_ids)
+        sqlite_where_parts.append(f"plc_id IN ({sqlite_placeholders})")
+        sqlite_params.extend(cleaned_plc_ids)
 
     if since_ts:
-        where_parts.append("ts >= ?")
-        params.append(str(since_ts))
+        sqlite_where_parts.append("ts >= ?")
+        sqlite_params.append(str(since_ts))
 
     if until_ts:
-        where_parts.append("ts <= ?")
-        params.append(str(until_ts))
+        sqlite_where_parts.append("ts <= ?")
+        sqlite_params.append(str(until_ts))
 
-    where_sql = f"WHERE {' AND '.join(where_parts)}" if where_parts else ""
+    sqlite_where_sql = f"WHERE {' AND '.join(sqlite_where_parts)}" if sqlite_where_parts else ""
 
     conn = get_conn()
     try:
@@ -756,15 +891,42 @@ def list_production_samples(
             f"""
             SELECT plc_id, ts, tcm, oee, good_count, scrap_count, planned_value, run_value, down_value
             FROM production_samples
-            {where_sql}
+            {sqlite_where_sql}
             ORDER BY ts DESC, id DESC
             LIMIT ?
             """,
-            (*params, limit),
+            (*sqlite_params, limit),
         ).fetchall()
-        return [dict(row) for row in reversed(rows)]
+        sqlite_rows = [dict(row) for row in reversed(rows)]
     finally:
         conn.close()
+
+    mysql_rows: list[dict] = []
+    backend = _history_archive_backend()
+    if backend is not None:
+        mysql_rows = backend.list_production_samples(
+            plc_ids=plc_ids,
+            since_ts=since_ts,
+            until_ts=until_ts,
+            limit=limit,
+        )
+
+    merged = sqlite_rows + mysql_rows
+    merged.sort(key=lambda row: (str(row.get("ts") or ""), str(row.get("plc_id") or "")))
+    return merged[-limit:]
+
+
+def clear_production_samples() -> None:
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM production_samples;")
+        conn.commit()
+    finally:
+        conn.close()
+
+    backend = _history_archive_backend()
+    if backend is not None:
+        backend.clear_production_samples()
 
 
 # ============================================================

@@ -1,0 +1,562 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 1263 >>
+stream
+BT
+/F1 11 Tf
+1 0 0 1 50 782 Tm
+14 TL
+() Tj
+T*
+(GUIDA LINUX - AVVIO AUTOMATICO DEL SUPERVISORE) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Obiettivo) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Questa guida serve per:) Tj
+T*
+() Tj
+T*
+(* vedere quali servizi partono automaticamente su Linux) Tj
+T*
+(* capire se il supervisore e' avviato da systemd) Tj
+T*
+(* fermarlo) Tj
+T*
+(* disabilitare l'avvio automatico) Tj
+T*
+(* riabilitarlo in futuro) Tj
+T*
+() Tj
+T*
+(Esempi riferiti al servizio:) Tj
+T*
+() Tj
+T*
+(supervisore.service) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(1. Vedere i servizi attivi adesso) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Per vedere i servizi attualmente in esecuzione:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(systemctl list-units --type=service --state=running) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Per cercare solo il supervisore:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(systemctl list-units --type=service --state=running | grep supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Se compare una riga come:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(supervisore.service loaded active running Supervisore PLC) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(vuol dire che il supervisore sta girando come servizio systemd.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(2. Verificare se parte automaticamente al boot) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Per capire se il servizio e' abilitato all'avvio:) Tj
+T*
+() Tj
+T*
+() Tj
+ET
+endstream
+endobj
+3 0 obj
+<< /Length 1165 >>
+stream
+BT
+/F1 11 Tf
+1 0 0 1 50 782 Tm
+14 TL
+(systemctl is-enabled supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Possibili risultati:) Tj
+T*
+() Tj
+T*
+(* enabled -> parte automaticamente al boot) Tj
+T*
+(* disabled -> non parte automaticamente) Tj
+T*
+(* static -> dipende da altri servizi) Tj
+T*
+() Tj
+T*
+(Per vedere tutti i servizi abilitati:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(systemctl list-unit-files --type=service | grep enabled) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(3. Controllare lo stato del supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(sudo systemctl status supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Questo comando mostra:) Tj
+T*
+() Tj
+T*
+(* se il servizio e' attivo) Tj
+T*
+(* eventuali errori recenti) Tj
+T*
+(* il comando esatto usato per avviare il supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(4. Fermare il supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Per fermarlo subito:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(sudo systemctl stop supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Per verificare:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(sudo systemctl status supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(5. Disabilitare l'avvio automatico) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Se non vuoi che parta al riavvio del Raspberry/Linux:) Tj
+T*
+() Tj
+ET
+endstream
+endobj
+4 0 obj
+<< /Length 1106 >>
+stream
+BT
+/F1 11 Tf
+1 0 0 1 50 782 Tm
+14 TL
+() Tj
+T*
+(sudo systemctl disable supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Controllo:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(systemctl is-enabled supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Se risponde disabled, l'avvio automatico e' stato tolto correttamente.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(6. Riabilitare l'avvio automatico in futuro) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Quando vorrai riattivarlo:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(sudo systemctl enable supervisore) Tj
+T*
+(sudo systemctl start supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Controllo:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(sudo systemctl status supervisore) Tj
+T*
+(systemctl is-enabled supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(7. Riavviare il servizio) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Se il servizio e' gia' configurato ma vuoi solo riavviarlo:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(sudo systemctl restart supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(8. Vedere i log del supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Per seguire i log in tempo reale:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(journalctl -u supervisore -f) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Per vedere gli ultimi log senza modalita' live:) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Length 1209 >>
+stream
+BT
+/F1 11 Tf
+1 0 0 1 50 782 Tm
+14 TL
+() Tj
+T*
+() Tj
+T*
+(journalctl -u supervisore -n 100) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(9. Vedere il file del servizio) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Per sapere da dove viene avviato il supervisore:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(systemctl cat supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Questo mostra il contenuto del file systemd, ad esempio:) Tj
+T*
+() Tj
+T*
+(* User=...) Tj
+T*
+(* WorkingDirectory=...) Tj
+T*
+(* ExecStart=...) Tj
+T*
+(* EnvironmentFile=...) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(10. Se il supervisore non e' un servizio systemd) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Se systemctl non mostra il supervisore, potrebbe essere stato avviato manualmente.) Tj
+T*
+() Tj
+T*
+(Per controllare i processi:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(ps aux | grep uvicorn) Tj
+T*
+(ps aux | grep python) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(In questo caso non sta partendo automaticamente tramite systemd, ma come processo lanciato) Tj
+T*
+(manualmente o in background.) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(11. Altri possibili avvii automatici) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Oltre a systemd, controlla anche:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(crontab -l) Tj
+T*
+(sudo crontab -l) Tj
+T*
+(ls /etc/cron.d) Tj
+T*
+(ls /etc/init.d) Tj
+T*
+(cat /etc/rc.local) Tj
+T*
+() Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Length 772 >>
+stream
+BT
+/F1 11 Tf
+1 0 0 1 50 782 Tm
+14 TL
+() Tj
+T*
+() Tj
+T*
+(12. Caso pratico per il tuo supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Se vedi:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(supervisore.service loaded active running Supervisore PLC) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(allora:) Tj
+T*
+() Tj
+T*
+(* il supervisore e' attivo) Tj
+T*
+(* e' gestito da systemd) Tj
+T*
+(* molto probabilmente parte da solo al boot se risulta enabled) Tj
+T*
+() Tj
+T*
+(Per tenerlo solo manuale:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(sudo systemctl stop supervisore) Tj
+T*
+(sudo systemctl disable supervisore) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(Poi, se vuoi avviarlo a mano:) Tj
+T*
+() Tj
+T*
+() Tj
+T*
+(cd ~/Supervisore/SupervisorePLC_Angular) Tj
+T*
+(source .venv/bin/activate) Tj
+T*
+(python -m uvicorn app:app --host 0.0.0.0 --port 8000) Tj
+T*
+() Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Pages /Kids [8 0 R 9 0 R 10 0 R 11 0 R 12 0 R] /Count 5 >>
+endobj
+8 0 obj
+<< /Type /Page /Parent 7 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 2 0 R >>
+endobj
+9 0 obj
+<< /Type /Page /Parent 7 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 3 0 R >>
+endobj
+10 0 obj
+<< /Type /Page /Parent 7 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 4 0 R >>
+endobj
+11 0 obj
+<< /Type /Page /Parent 7 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 5 0 R >>
+endobj
+12 0 obj
+<< /Type /Page /Parent 7 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 6 0 R >>
+endobj
+13 0 obj
+<< /Type /Catalog /Pages 7 0 R >>
+endobj
+xref
+0 14
+0000000000 65535 f 
+0000000015 00000 n 
+0000000085 00000 n 
+0000001400 00000 n 
+0000002617 00000 n 
+0000003775 00000 n 
+0000005036 00000 n 
+0000005859 00000 n 
+0000005943 00000 n 
+0000006069 00000 n 
+0000006195 00000 n 
+0000006322 00000 n 
+0000006449 00000 n 
+0000006576 00000 n 
+trailer
+<< /Size 14 /Root 13 0 R >>
+startxref
+6626
+%%EOF

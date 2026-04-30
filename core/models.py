@@ -47,6 +47,7 @@ class DmField(BaseModel):
     name: str = Field(..., min_length=1, max_length=64)
     dm: int = Field(..., ge=0, le=65535)
     data_type: DataType
+    node_id: str | None = None
 
     bit: Optional[int] = Field(None, ge=0, le=15)
     area: Optional[BoolArea] = None
@@ -71,17 +72,56 @@ class ModbusTcpConnection(BaseModel):
     unit_id: int = Field(1, ge=0, le=255)
 
 
+class OpcUaConnection(BaseModel):
+    endpoint_url: str = Field(..., min_length=1, max_length=512)
+    security_mode: Literal["None", "Sign", "SignAndEncrypt"] = "None"
+    security_policy: str = Field("None", min_length=1, max_length=128)
+    username: str | None = None
+    password: str | None = None
+    session_timeout_ms: int = Field(60000, ge=1000, le=3600000)
+
+    @model_validator(mode="after")
+    def _normalize(self):
+        self.endpoint_url = str(self.endpoint_url or "").strip()
+        self.security_policy = str(self.security_policy or "None").strip() or "None"
+        self.username = (self.username or "").strip() or None
+        self.password = self.password if self.password is not None else None
+        return self
+
+
 class PlcConfig(BaseModel):
     id: str = Field(..., min_length=1, max_length=32)
-    protocol: Literal["FINS", "MODBUS_TCP"] = "FINS"
+    protocol: Literal["FINS", "MODBUS_TCP", "OPC_UA"] = "FINS"
     fins: FinsConnection | None = None
     modbus: ModbusTcpConnection | None = None
+    opcua: OpcUaConnection | None = None
     dm_fields: List[DmField] = Field(default_factory=list)
     preventive: PreventivePlcConfig | None = None
 
     @model_validator(mode="after")
     def _validate_dm_fields(self):
         used_names: set[str] = set()
+        if self.protocol == "OPC_UA":
+            used_node_ids: Dict[str, str] = {}
+            for field in (self.dm_fields or []):
+                name = (field.name or "").strip()
+                lower = name.lower()
+                if lower in used_names:
+                    raise ValueError(f"PLC '{self.id}': nome variabile duplicato: {name}")
+                used_names.add(lower)
+
+                node_id = str(field.node_id or "").strip()
+                if not node_id:
+                    raise ValueError(f"PLC '{self.id}': NodeId mancante per la variabile '{name}'")
+                node_key = node_id.lower()
+                if node_key in used_node_ids:
+                    raise ValueError(
+                        f"PLC '{self.id}': NodeId duplicato '{node_id}' "
+                        f"({used_node_ids[node_key]} e {name})"
+                    )
+                used_node_ids[node_key] = name
+            return self
+
         used_word_slots: Dict[int, str] = {}
         used_bool_slots: Dict[tuple[str, int, int], str] = {}
 
@@ -131,6 +171,8 @@ class PlcConfig(BaseModel):
             raise ValueError(f"PLC '{self.id}': configurazione FINS mancante")
         if self.protocol == "MODBUS_TCP" and self.modbus is None:
             raise ValueError(f"PLC '{self.id}': configurazione Modbus TCP mancante")
+        if self.protocol == "OPC_UA" and self.opcua is None:
+            raise ValueError(f"PLC '{self.id}': configurazione OPC UA mancante")
         return self
 
 
@@ -161,10 +203,36 @@ class RuntimeConfig(BaseModel):
     production_sample_interval_ms: int = Field(10000, ge=1000, le=3600000)
 
 
+class HistoryArchiveConfig(BaseModel):
+    enabled: bool = False
+    provider: Literal["mysql"] = "mysql"
+    host: str | None = None
+    port: int = Field(3306, ge=1, le=65535)
+    user: str | None = None
+    password: str | None = None
+    database: str | None = None
+    table: str = Field("production_samples_archive", min_length=1, max_length=128)
+    sqlite_retention_days: int = Field(7, ge=1, le=3650)
+    batch_size: int = Field(500, ge=100, le=5000)
+    archive_interval_ms: int = Field(60000, ge=1000, le=86400000)
+
+    @model_validator(mode="after")
+    def _normalize(self):
+        self.provider = str(self.provider or "mysql").strip().lower() or "mysql"  # type: ignore[assignment]
+        self.host = (self.host or "").strip() or None
+        self.user = (self.user or "").strip() or None
+        self.password = self.password if self.password is not None else None
+        self.database = (self.database or "").strip() or None
+        self.table = (self.table or "").strip() or "production_samples_archive"
+        return self
+
+
 class Config(BaseModel):
     auth: AuthConfig = Field(default_factory=AuthConfig)
     debug: DebugConfig = Field(default_factory=DebugConfig)
     runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)
+    history_archive: HistoryArchiveConfig = Field(default_factory=HistoryArchiveConfig)
+    history_archives: List[HistoryArchiveConfig] = Field(default_factory=list)
     plcs: List[PlcConfig] = Field(default_factory=list)
     machines: List["MachineConfig"] = Field(default_factory=list)
 

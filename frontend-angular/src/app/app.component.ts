@@ -1,4 +1,4 @@
-import { Component, HostListener, OnDestroy, OnInit, effect, inject, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { NgIf } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth.service';
@@ -37,6 +37,10 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly currentDate = signal('--');
   readonly persistentPreventiveAlerts = signal<PreventiveAlarm[]>([]);
   readonly currentShift = signal<CurrentShiftResponse | null>(null);
+  readonly isWidgetRoute = computed(() => {
+    const url = this.currentUrl();
+    return url === '/widget' || url.startsWith('/widget?') || url.startsWith('/widget/');
+  });
 
   private idleTimerId: ReturnType<typeof setTimeout> | null = null;
   private countdownTimerId: ReturnType<typeof setInterval> | null = null;
@@ -188,6 +192,18 @@ export class AppComponent implements OnInit, OnDestroy {
 
   currentShiftStatusLabel(): string {
     return this.hasActiveShift() ? 'Turno attivo' : 'Turno non attivo';
+  }
+
+  greeting(): string {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Buongiorno';
+    if (hour < 18) return 'Buon pomeriggio';
+    return 'Buonasera';
+  }
+
+  greetingName(): string {
+    const name = String(this.auth.displayName() || '').trim();
+    return name && name !== 'Non autenticato' ? name : 'Anonimo';
   }
 
   configWarningCount(): number {

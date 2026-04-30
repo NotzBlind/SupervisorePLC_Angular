@@ -14,7 +14,7 @@ type QuickFilter = 'today' | 's1' | 's2' | 's3' | null;
   standalone: true,
   imports: [NgIf, NgFor, NgClass, FormsModule, PageShellComponent],
   template: `
-    <app-page-shell title="Log" subtitle="Audit log e storico eventi allarmi preventiva">
+    <app-page-shell pageTitle="Log" pageSubtitle="Audit log e storico eventi allarmi preventiva">
       <ng-container *ngIf="auth.canSeeLogs(); else forbidden">
         <section class="card stack">
           <div class="toolbar wrap">

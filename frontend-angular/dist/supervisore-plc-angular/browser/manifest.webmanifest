@@ -1,0 +1,41 @@
+{
+  "name": "Supervisore PLC",
+  "short_name": "Supervisore",
+  "description": "Supervisore PLC installabile come app, pronto per dashboard e futuri widget dedicati.",
+  "lang": "it-IT",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Dashboard",
+      "short_name": "Home",
+      "url": "/",
+      "description": "Apri la dashboard live del supervisore."
+    },
+    {
+      "name": "Storico",
+      "short_name": "Storico",
+      "url": "/history",
+      "description": "Apri i grafici e i campioni storici."
+    }
+  ]
+}

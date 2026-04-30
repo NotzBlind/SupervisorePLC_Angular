@@ -17,6 +17,7 @@ from .convert import (
 )
 from .fins_client import FinsUdpClient
 from .modbusTCP_client import ModbusTcpClient
+from .opcua_client import OpcUaClient
 from .models import Config, DmField
 from .storage import load_config
 
@@ -79,6 +80,35 @@ def _client_from_plc(plc):
             unit_id=plc.modbus.unit_id,
             port=plc.modbus.plc_port,
             timeout_s=FINS_TIMEOUT_S,
+        )
+        _PLC_CLIENTS[plc.id] = (signature, client)
+        return client
+    if protocol == "OPC_UA":
+        signature = "|".join([
+            str(plc.opcua.endpoint_url),
+            str(plc.opcua.security_mode),
+            str(plc.opcua.security_policy),
+            str(plc.opcua.username or ""),
+            str(plc.opcua.session_timeout_ms),
+        ])
+        cached = _PLC_CLIENTS.get(plc.id)
+        if cached and cached[0] == signature:
+            return cached[1]
+
+        previous = cached[1] if cached else None
+        if previous is not None and hasattr(previous, "close"):
+            try:
+                previous.close()
+            except Exception:
+                pass
+
+        client = OpcUaClient(
+            endpoint_url=str(plc.opcua.endpoint_url),
+            security_mode=str(plc.opcua.security_mode),
+            security_policy=str(plc.opcua.security_policy),
+            username=str(plc.opcua.username or "") or None,
+            password=str(plc.opcua.password or "") or None,
+            session_timeout_ms=int(plc.opcua.session_timeout_ms),
         )
         _PLC_CLIENTS[plc.id] = (signature, client)
         return client
@@ -287,9 +317,28 @@ def read_plc_snapshot(plc, *, now_ms: int | None = None) -> tuple[Dict[str, Any]
                 return values, plc_status
 
             client = _client_from_plc(plc)
-            if protocol == "MODBUS_TCP" and hasattr(client, "_ensure_connected"):
+            if protocol in ("MODBUS_TCP", "OPC_UA") and hasattr(client, "_ensure_connected"):
                 client._ensure_connected()
                 transport_ok = True
+            if protocol == "OPC_UA":
+                for f in plc.dm_fields:
+                    node_id = str(getattr(f, "node_id", "") or "").strip()
+                    if not node_id:
+                        raise RuntimeError(f"NodeId mancante per il campo '{f.name}'")
+                    v = client.read_node_value(node_id)
+                    values[f"{plc.id}.{f.name}"] = {
+                        "type": f.data_type,
+                        "dm": f.dm,
+                        "node_id": node_id,
+                        "bit": f.bit,
+                        "area": f.area,
+                        "access": f.access,
+                        "word_order": f.word_order,
+                        "is_default": f.is_default,
+                        "value": v,
+                    }
+                plc_status[plc.id] = {"ok": True, "error": None, "ts_ms": now_ms}
+                return values, plc_status
             non_bool_fields = [f for f in plc.dm_fields if f.data_type != "BOOL_BIT"]
             bool_fields = [f for f in plc.dm_fields if f.data_type == "BOOL_BIT"]
             warnings: list[str] = []
@@ -340,11 +389,11 @@ def read_plc_snapshot(plc, *, now_ms: int | None = None) -> tuple[Dict[str, Any]
                 status_entry["warning"] = f"LREAL Modbus sospetto: {preview}{suffix}"
             plc_status[plc.id] = status_entry
     except Exception as e:
-        if protocol == "MODBUS_TCP" and transport_ok:
+        if protocol in ("MODBUS_TCP", "OPC_UA") and transport_ok:
             plc_status[plc.id] = {
                 "ok": True,
                 "error": None,
-                "warning": f"Lettura Modbus parziale: {str(e)}",
+                "warning": f"Lettura {protocol.replace('_', ' ')} parziale: {str(e)}",
                 "ts_ms": now_ms,
             }
         else:
@@ -661,6 +710,22 @@ def write_value(plc_id: str, var_name: str, value: object) -> None:
     def _do_write() -> None:
         client = _client_from_plc(plc)
         dt = (field.data_type or "").upper()
+        protocol = str(getattr(plc, "protocol", "") or "FINS").upper()
+
+        if protocol == "OPC_UA":
+            node_id = str(getattr(field, "node_id", "") or "").strip()
+            if not node_id:
+                raise ValueError(f"NodeId mancante per la variabile '{var_name}'")
+            raw_value: object = value
+            if dt == "BOOL_BIT":
+                raw = str(value).strip().lower()
+                raw_value = raw in ("1", "true", "on", "yes")
+            elif dt in ("UINT16", "INT16", "UINT32", "INT32"):
+                raw_value = int(float(value))
+            elif dt in ("REAL", "LREAL"):
+                raw_value = float(value)
+            client.write_node_value(node_id, raw_value)
+            return
 
         if dt == "BOOL_BIT":
             area = str(field.area or "COIL").upper()

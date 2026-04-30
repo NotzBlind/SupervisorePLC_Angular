@@ -12,8 +12,8 @@ import { ToastService } from '../core/toast.service';
   imports: [NgIf, NgFor, FormsModule, PageShellComponent],
   template: `
     <app-page-shell
-      title="Gestione utenti"
-      subtitle="Tabella utenti come nella versione precedente e form visibile solo quando premi Nuovo o Modifica"
+      pageTitle="Gestione utenti"
+      pageSubtitle="Tabella utenti come nella versione precedente e form visibile solo quando premi Nuovo o Modifica"
     >
       <section class="card stack" *ngIf="auth.canAdmin(); else forbidden">
         <div class="toolbar wrap">

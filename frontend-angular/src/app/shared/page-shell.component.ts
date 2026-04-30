@@ -9,8 +9,8 @@ import { NgIf } from '@angular/common';
     <section class="page-shell">
       <div class="page-head">
         <div>
-          <h2>{{ title }}</h2>
-          <p *ngIf="subtitle">{{ subtitle }}</p>
+          <h2>{{ pageTitle }}</h2>
+          <p *ngIf="pageSubtitle">{{ pageSubtitle }}</p>
         </div>
         <ng-content select="[actions]"></ng-content>
       </div>
@@ -20,8 +20,8 @@ import { NgIf } from '@angular/common';
   `,
 })
 export class PageShellComponent {
-  @Input({ required: true }) title = '';
-  @Input() subtitle = '';
+  @Input({ required: true }) pageTitle = '';
+  @Input() pageSubtitle = '';
   @Input() message = '';
   @Input() messageOk = true;
 }

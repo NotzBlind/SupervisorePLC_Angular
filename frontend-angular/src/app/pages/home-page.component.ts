@@ -15,8 +15,8 @@ import { LiveMachineSummary, MachineRecord, PreventiveAlarm } from '../core/mode
   providers: [provideEcharts()],
   template: `
     <app-page-shell
-      title="Dashboard"
-      subtitle="Gauge in alto e allarmi preventiva attivi in tabella sotto, come nella vecchia versione"
+      pageTitle="Dashboard"
+      pageSubtitle="Gauge in alto e allarmi preventiva attivi in tabella sotto, come nella vecchia versione"
     >
       <section class="card stack">
         <div class="toolbar wrap">

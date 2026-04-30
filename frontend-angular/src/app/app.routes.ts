@@ -9,9 +9,13 @@ import { ShiftsPageComponent } from './pages/shifts-page.component';
 import { ChatPageComponent } from './pages/chat-page.component';
 import { SettingsPageComponent } from './pages/settings-page.component';
 import { HistoryPageComponent } from './pages/history-page.component';
+import { WidgetPageComponent } from './pages/widget-page.component';
+import { WidgetMenuPageComponent } from './pages/widget-menu-page.component';
 
 export const routes: Routes = [
   { path: '', component: HomePageComponent },
+  { path: 'widget', component: WidgetPageComponent },
+  { path: 'widgets', component: WidgetMenuPageComponent },
   { path: 'config', component: ConfigPageComponent },
   { path: 'machines', component: MachinesPageComponent },
   { path: 'users', component: UsersPageComponent },

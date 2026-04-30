@@ -11,7 +11,7 @@ import { ToastService } from '../core/toast.service';
   standalone: true,
   imports: [NgIf, NgFor, FormsModule, PageShellComponent],
   template: `
-    <app-page-shell title="Turni" subtitle="Visualizzazione e modifica per admin e superadmin">
+    <app-page-shell pageTitle="Turni" pageSubtitle="Visualizzazione e modifica per admin e superadmin">
       <section class="grid two-col" *ngIf="auth.canAdmin(); else forbidden">
         <div class="card stack">
           <div class="status-box" *ngIf="currentShift() as current">

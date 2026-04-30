@@ -1,0 +1,61 @@
+{
+  "configVersion": 1,
+  "timestamp": 1777569122750,
+  "index": "/index.html",
+  "assetGroups": [
+    {
+      "name": "app",
+      "installMode": "prefetch",
+      "updateMode": "prefetch",
+      "cacheQueryOptions": {
+        "ignoreVary": true
+      },
+      "urls": [
+        "/chunk-JKOY2XUY.js",
+        "/chunk-YTSYI27T.js",
+        "/index.html",
+        "/main-2L2U2I3H.js",
+        "/manifest.webmanifest",
+        "/polyfills-FFHMD2TL.js",
+        "/styles-3ADXYGW5.css"
+      ],
+      "patterns": []
+    },
+    {
+      "name": "assets",
+      "installMode": "lazy",
+      "updateMode": "prefetch",
+      "cacheQueryOptions": {
+        "ignoreVary": true
+      },
+      "urls": [
+        "/icons/icon-192.svg",
+        "/icons/icon-512.svg"
+      ],
+      "patterns": []
+    }
+  ],
+  "dataGroups": [],
+  "hashTable": {
+    "/chunk-JKOY2XUY.js": "fafb26c4cc5eac68e8d1759ffbbad95dee5522b7",
+    "/chunk-YTSYI27T.js": "0d6366e32250b4e7869d18b0073f0e0cd4afbe1b",
+    "/icons/icon-192.svg": "d970f4eac6d6b3f4f08fed68e2163f9a0aebf044",
+    "/icons/icon-512.svg": "1f7815a3aaaef7c51a3d97caa93aa1877cddcd01",
+    "/index.html": "bb71d852f57fa0a23abb2fb65fe03c84d1ffac6a",
+    "/main-2L2U2I3H.js": "ab2489582cb4029a50bcdac155ab546cb4a91661",
+    "/manifest.webmanifest": "c9c13b287b0ae56a878bccfe90d2ab92bc520973",
+    "/polyfills-FFHMD2TL.js": "f49b49a155bc7d192db62a4c15d0a612b460a667",
+    "/styles-3ADXYGW5.css": "093285ea34e3c9e4b5f98b1cba93d25ff4495ac9"
+  },
+  "navigationUrls": [
+    {
+      "positive": true,
+      "regex": "^\\/.*$"
+    },
+    {
+      "positive": false,
+      "regex": "^\\/api\\/.*$"
+    }
+  ],
+  "navigationRequestStrategy": "performance"
+}

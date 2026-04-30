@@ -13,6 +13,7 @@ from pydantic import BaseModel, ValidationError
 from core.models import Config
 from core.storage import load_config, save_config
 from core import live
+from core import db as db_mod
 import core.auth as auth_mod
 from core.runtime import write_value
 
@@ -39,6 +40,7 @@ from core.db import (
     get_current_shift_window,
     get_production_baselines,
     list_production_samples,
+    clear_production_samples,
     upsert_shift,
     delete_shift,
     validate_shifts_no_overlap)
@@ -67,6 +69,25 @@ def _apply_runtime_settings(cfg: Config) -> None:
         live_poll_interval_ms=getattr(runtime_cfg, "live_poll_interval_ms", POLL_INTERVAL_MS),
         production_sample_interval_ms=getattr(runtime_cfg, "production_sample_interval_ms", 10000),
     )
+    history_archives_cfg = list(getattr(cfg, "history_archives", None) or [])
+    history_archive_cfg = next((item for item in history_archives_cfg if getattr(item, "enabled", False)), None)
+    if history_archive_cfg is None:
+        history_archive_cfg = getattr(cfg, "history_archive", None)
+    db_mod.set_history_archive_config({
+        "enabled": getattr(history_archive_cfg, "enabled", False),
+        "provider": getattr(history_archive_cfg, "provider", "mysql"),
+        "host": getattr(history_archive_cfg, "host", None),
+        "port": getattr(history_archive_cfg, "port", 3306),
+        "user": getattr(history_archive_cfg, "user", None),
+        "password": getattr(history_archive_cfg, "password", None),
+        "database": getattr(history_archive_cfg, "database", None),
+        "table": getattr(history_archive_cfg, "table", "production_samples_archive"),
+        "sqlite_retention_days": getattr(history_archive_cfg, "sqlite_retention_days", 7),
+        "batch_size": getattr(history_archive_cfg, "batch_size", 500),
+        "archive_interval_ms": getattr(history_archive_cfg, "archive_interval_ms", 60000),
+    })
+    db_mod.ensure_history_archive_ready()
+    live.set_archive_interval_ms(getattr(history_archive_cfg, "archive_interval_ms", 60000))
 
 app = FastAPI(title="Supervisore - Modulare")
 
@@ -491,6 +512,93 @@ def page():
     return angular_index
 
 
+@app.get("/manifest-widget.webmanifest")
+def manifest_widget(
+    machine: str | None = Query(None),
+    station: str | None = Query(None),
+    compact: str | None = Query("1"),
+):
+    machine_id = str(machine or "").strip()
+    station_id = str(station or "").strip()
+    compact_value = str(compact or "1").strip() or "1"
+    machine_name = machine_id
+    station_name = station_id
+
+    try:
+        cfg = load_config()
+        machine_cfg = next(
+            (entry for entry in (cfg.machines or []) if str(getattr(entry, "id", "") or "").strip() == machine_id),
+            None,
+        )
+        if machine_cfg is not None:
+            machine_name = str(getattr(machine_cfg, "name", "") or "").strip() or machine_id
+            if station_id:
+                station_cfg = next(
+                    (
+                        entry
+                        for entry in (getattr(machine_cfg, "stations", None) or [])
+                        if str(getattr(entry, "id", "") or "").strip() == station_id
+                    ),
+                    None,
+                )
+                if station_cfg is not None:
+                    station_name = str(getattr(station_cfg, "name", "") or "").strip() or station_id
+    except Exception:
+        pass
+
+    query_parts: list[str] = []
+    if machine_id:
+        query_parts.append(f"machine={machine_id}")
+    if station_id:
+        query_parts.append(f"station={station_id}")
+    if compact_value:
+        query_parts.append(f"compact={compact_value}")
+    query_string = "&".join(query_parts)
+    start_url = "/widget"
+    if query_string:
+        start_url = f"{start_url}?{query_string}"
+
+    widget_name = "Widget PLC"
+    widget_short_name = "Widget PLC"
+    if machine_id and station_id:
+        widget_name = f"Widget {machine_name} {station_name}".strip()
+        widget_short_name = f"{machine_name} {station_name}".strip()[:32]
+    elif machine_id:
+        widget_name = f"Widget {machine_name}".strip()
+        widget_short_name = f"Widget {machine_name}".strip()[:32]
+
+    response = JSONResponse({
+        "id": start_url,
+        "name": widget_name,
+        "short_name": widget_short_name,
+        "description": "Widget compatto del supervisore PLC per OEE, contatori e allarmi attivi.",
+        "lang": "it-IT",
+        "dir": "ltr",
+        "start_url": start_url,
+        "scope": "/widget",
+        "display": "standalone",
+        "orientation": "any",
+        "background_color": "#0f172a",
+        "theme_color": "#0f172a",
+        "icons": [
+            {
+                "src": "/icons/icon-192.svg",
+                "sizes": "192x192",
+                "type": "image/svg+xml",
+                "purpose": "any"
+            },
+            {
+                "src": "/icons/icon-512.svg",
+                "sizes": "512x512",
+                "type": "image/svg+xml",
+                "purpose": "any maskable"
+            }
+        ]
+    })
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 # ------------------------------------------------------------
 # AUTH API (SQLite)
 # ------------------------------------------------------------
@@ -765,7 +873,7 @@ def api_get_machines(_=Depends(require_role("admin"))):
 
 
 @app.get("/api/dashboard/machines")
-def api_get_dashboard_machines(user=Depends(get_current_user)):
+def api_get_dashboard_machines(user=Depends(get_optional_current_user)):
     """Espone alla home solo l'anagrafica macchine/stazioni necessaria ai gauge."""
     cfg = load_config()
     scope = _operator_scope_for_user(user, cfg) if user is not None else None
@@ -789,6 +897,8 @@ def api_history_production(
     machine_id: str | None = Query(None),
     plc_id: str | None = Query(None),
     shift_id: int | None = Query(None),
+    since: str | None = Query(None),
+    until: str | None = Query(None),
     user=Depends(get_optional_current_user),
 ):
     def _parse_db_ts(value: str) -> time.struct_time | None:
@@ -863,10 +973,14 @@ def api_history_production(
         else:
             allowed_plc_ids = {selected_plc_id}
 
-    since_ts = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() - (int(hours) * 3600)))
+    since_ts = _norm_dt(since)
+    until_ts = _norm_dt(until)
+    if not since_ts:
+        since_ts = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() - (int(hours) * 3600)))
     rows = list_production_samples(
         plc_ids=sorted(allowed_plc_ids),
         since_ts=since_ts,
+        until_ts=until_ts,
         limit=12000,
     )
 
@@ -929,11 +1043,27 @@ def api_history_production(
     return {
         "hours": int(hours),
         "since_ts": since_ts,
+        "until_ts": until_ts,
         "items": items,
         "machines": available_machines,
         "plcs": available_plcs,
         "shifts": shifts,
     }
+
+
+@app.post("/api/history/production/clear")
+def api_history_production_clear(user=Depends(require_role("admin"))):
+    clear_production_samples()
+    try:
+        add_audit_log(
+            username=getattr(user, "username", None),
+            action="HISTORY_PRODUCTION_CLEAR",
+            entity="production_samples",
+            detail="Campioni storico produzione azzerati",
+        )
+    except Exception:
+        pass
+    return {"ok": True}
 
 
 @app.post("/api/machines")
@@ -1235,7 +1365,7 @@ async def api_preventive_logs_clear(user=Depends(require_role("superadmin"))):
 
 
 @app.get("/api/preventive/active")
-def api_prev_active(user=Depends(get_current_user)):
+def api_prev_active(user=Depends(get_optional_current_user)):
     """Lista allarmi preventiva attivi (visibile a tutti)."""
     try:
         init_db()

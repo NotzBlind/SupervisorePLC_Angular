@@ -12,8 +12,8 @@ import { ToastService } from '../core/toast.service';
   imports: [NgFor, NgIf, FormsModule, PageShellComponent],
   template: `
     <app-page-shell
-      title="Impostazioni"
-      subtitle="Preferenze notifiche browser e modalita debug"
+      pageTitle="Impostazioni"
+      pageSubtitle="Preferenze notifiche browser e modalita debug"
     >
       <section class="card stack">
         <div class="section-head">
@@ -339,7 +339,7 @@ export class SettingsPageComponent {
       this.debugEnabled.set(nextValue);
       this.toast.success(`Modalita debug ${nextValue ? 'attivata' : 'disattivata'}`);
     } catch (error: any) {
-      this.toast.error(error?.message || 'Errore nel salvataggio modalita debug');
+      this.toast.error(this.readError(error, 'Errore nel salvataggio modalita debug'));
     }
   }
 
@@ -363,7 +363,7 @@ export class SettingsPageComponent {
       this.debugSourcePlcId.set(plcId);
       this.toast.success(`PLC debug sorgente impostato su ${plcId}`);
     } catch (error: any) {
-      this.toast.error(error?.message || 'Errore nel salvataggio PLC debug');
+      this.toast.error(this.readError(error, 'Errore nel salvataggio PLC debug'));
     }
   }
 
@@ -381,7 +381,7 @@ export class SettingsPageComponent {
       this.productionSampleIntervalMs.set(sampleMs);
       this.toast.success('Intervalli runtime salvati');
     } catch (error: any) {
-      this.toast.error(error?.message || 'Errore nel salvataggio intervalli runtime');
+      this.toast.error(this.readError(error, 'Errore nel salvataggio intervalli runtime'));
     }
   }
 
@@ -416,5 +416,9 @@ export class SettingsPageComponent {
       const status = plcStatus[plcId];
       return !!status?.ok && !status?.debug_source_plc_id;
     });
+  }
+
+  private readError(error: unknown, fallback: string): string {
+    return ((error as { error?: { detail?: string } })?.error?.detail) || (error instanceof Error ? error.message : fallback);
   }
 }

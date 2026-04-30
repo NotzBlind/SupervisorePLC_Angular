@@ -19,6 +19,21 @@
           "planned_time_scale": 1.0,
           "run_time_scale": 1.0,
           "down_time_scale": 1.0
+        },
+        {
+          "id": "S2",
+          "name": "Stz2",
+          "plc_id": "PLC2",
+          "good_var": "GoodCount",
+          "scrap_var": "ScrapCount",
+          "cycle_time_var": "",
+          "planned_time_var": "",
+          "planned_time_hours": 8.0,
+          "run_time_var": "",
+          "down_time_var": "",
+          "planned_time_scale": 1.0,
+          "run_time_scale": 1.0,
+          "down_time_scale": 1.0
         }
       ]
     },

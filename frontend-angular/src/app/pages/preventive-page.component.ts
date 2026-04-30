@@ -36,8 +36,8 @@ interface PreventiveConfigResponse {
   imports: [NgIf, NgFor, NgClass, FormsModule, DatePipe, PageShellComponent],
   template: `
     <app-page-shell
-      title="Allarmi preventiva"
-      subtitle="Configurazione uscite, regole di allarme e reset"
+      pageTitle="Allarmi preventiva"
+      pageSubtitle="Configurazione uscite, regole di allarme e reset"
     >
       <div class="grid" *ngIf="auth.canOperate(); else forbidden">
         <section class="card stack">

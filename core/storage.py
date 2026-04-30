@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List
 
-from .models import Config, DmField, FinsConnection, ModbusTcpConnection, PlcConfig
+from .models import Config, DmField, FinsConnection, ModbusTcpConnection, OpcUaConnection, PlcConfig
 
 APP_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = APP_DIR / "data"
@@ -78,6 +78,7 @@ def default_config() -> Config:
         protocol="FINS",
         fins=FinsConnection(plc_ip="192.168.178.200", plc_node=200, plc_port=9600, local_node=201),
         modbus=ModbusTcpConnection(plc_ip="192.168.178.200", plc_port=502, unit_id=1),
+        opcua=OpcUaConnection(endpoint_url="opc.tcp://192.168.178.200:4840", security_mode="None", security_policy="None", session_timeout_ms=60000),
         dm_fields=_ensure_defaults([]),
     )
     return Config(auth={"enabled": True}, plcs=[plc], machines=[])
@@ -110,6 +111,9 @@ def _merge_split_config(
     return {
         "auth": auth_data.get("auth", {"enabled": True}),
         "debug": auth_data.get("debug", {"enabled": False}),
+        "runtime": auth_data.get("runtime", {"live_poll_interval_ms": 1000, "production_sample_interval_ms": 10000}),
+        "history_archive": auth_data.get("history_archive", {"enabled": False}),
+        "history_archives": auth_data.get("history_archives", []),
         "plcs": plcs,
         "machines": list(machines_data.get("machines") or []),
     }
@@ -170,6 +174,9 @@ def save_config(cfg: Config) -> None:
     auth = data.setdefault("auth", {})
     auth.pop("secret_key", None)
     debug = data.setdefault("debug", {"enabled": False})
+    runtime = data.setdefault("runtime", {"live_poll_interval_ms": 1000, "production_sample_interval_ms": 10000})
+    history_archive = data.setdefault("history_archive", {"enabled": False})
+    history_archives = list(data.get("history_archives") or [])
     plcs = list(data.get("plcs") or [])
     machines = list(data.get("machines") or [])
 
@@ -181,7 +188,7 @@ def save_config(cfg: Config) -> None:
             preventive_items.append({"plc_id": plc_id, "config": preventive})
 
     with _CONFIG_LOCK:
-        _write_json(AUTH_CONFIG_PATH, {"auth": auth, "debug": debug})
+        _write_json(AUTH_CONFIG_PATH, {"auth": auth, "debug": debug, "runtime": runtime, "history_archive": history_archive, "history_archives": history_archives})
         _write_json(PLC_CONFIG_PATH, {"plcs": plcs})
         _write_json(MACHINES_CONFIG_PATH, {"machines": machines})
         _write_json(PREVENTIVE_CONFIG_PATH, {"plcs": preventive_items} if preventive_items else _default_preventive_payload())

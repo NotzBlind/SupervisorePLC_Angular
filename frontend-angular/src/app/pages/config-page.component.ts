@@ -11,7 +11,8 @@ interface LiveRow {
   key: string;
   name: string;
   type: PlcDataType;
-  dm: number;
+  dm: number | string;
+  nodeId: string | null;
   bit: number | null;
   area: PlcArea;
   access: PlcAccess;
@@ -37,8 +38,8 @@ interface ConfigErrorEntry {
   imports: [NgIf, NgFor, NgClass, FormsModule, PageShellComponent],
   template: `
     <app-page-shell
-      title="Configurazione PLC"
-      subtitle="Configurazione variabili Lettura/Scrittura per supervisore"
+      pageTitle="Configurazione PLC"
+      pageSubtitle="Configurazione variabili Lettura/Scrittura per supervisore"
     >
       <div actions class="toolbar wrap" *ngIf="auth.canAdmin()">
         <button (click)="loadConfig()">Ricarica</button>
@@ -98,15 +99,16 @@ interface ConfigErrorEntry {
             <div>
               <label>IP PLC</label>
               <input
-                *ngIf="!isNewPlcModbus(); else newModbusIp"
+                *ngIf="isNewPlcFins(); else newProtocolIp"
                 [(ngModel)]="newPlc.fins!.plc_ip"
                 placeholder="192.168.0.10"
               />
-              <ng-template #newModbusIp>
-                <input [(ngModel)]="newPlc.modbus!.plc_ip" placeholder="192.168.0.10" />
+              <ng-template #newProtocolIp>
+                <input *ngIf="isNewPlcModbus()" [(ngModel)]="newPlc.modbus!.plc_ip" placeholder="192.168.0.10" />
+                <input *ngIf="isNewPlcOpcUa()" [(ngModel)]="newPlc.opcua!.endpoint_url" placeholder="opc.tcp://192.168.0.10:4840" />
               </ng-template>
             </div>
-            <div>
+            <div *ngIf="!isNewPlcOpcUa()">
               <label>{{ isNewPlcModbus() ? 'Unit ID' : 'PLC node' }}</label>
               <input
                 *ngIf="!isNewPlcModbus(); else newModbusUnit"
@@ -117,7 +119,7 @@ interface ConfigErrorEntry {
                 <input [(ngModel)]="newPlc.modbus!.unit_id" type="number" />
               </ng-template>
             </div>
-            <div>
+            <div *ngIf="!isNewPlcOpcUa()">
               <label>PLC port</label>
               <input
                 *ngIf="!isNewPlcModbus(); else newModbusPort"
@@ -128,15 +130,40 @@ interface ConfigErrorEntry {
                 <input [(ngModel)]="newPlc.modbus!.plc_port" type="number" />
               </ng-template>
             </div>
-            <div *ngIf="!isNewPlcModbus()">
+            <div *ngIf="!isNewPlcModbus() && !isNewPlcOpcUa()">
               <label>Local node</label>
               <input [(ngModel)]="newPlc.fins!.local_node" type="number" />
+            </div>
+            <div *ngIf="isNewPlcOpcUa()">
+              <label>Security mode</label>
+              <select [(ngModel)]="newPlc.opcua!.security_mode">
+                <option value="None">None</option>
+                <option value="Sign">Sign</option>
+                <option value="SignAndEncrypt">SignAndEncrypt</option>
+              </select>
+            </div>
+            <div *ngIf="isNewPlcOpcUa()">
+              <label>Security policy</label>
+              <input [(ngModel)]="newPlc.opcua!.security_policy" placeholder="None" />
+            </div>
+            <div *ngIf="isNewPlcOpcUa()">
+              <label>Username</label>
+              <input [(ngModel)]="newPlc.opcua!.username" />
+            </div>
+            <div *ngIf="isNewPlcOpcUa()">
+              <label>Password</label>
+              <input [(ngModel)]="newPlc.opcua!.password" type="password" />
+            </div>
+            <div *ngIf="isNewPlcOpcUa()">
+              <label>Session timeout (ms)</label>
+              <input [(ngModel)]="newPlc.opcua!.session_timeout_ms" type="number" />
             </div>
             <div>
               <label>Protocollo</label>
               <select [(ngModel)]="newPlc.protocol" (ngModelChange)="onProtocolChange(newPlc)">
                 <option value="FINS">FINS</option>
                 <option value="MODBUS_TCP">Modbus TCP</option>
+                <option value="OPC_UA">OPC UA</option>
               </select>
             </div>
           </div>
@@ -184,20 +211,22 @@ interface ConfigErrorEntry {
               <select [(ngModel)]="currentPlc.protocol" [disabled]="connectionLocked()" (ngModelChange)="onProtocolChange(currentPlc)">
                 <option value="FINS">FINS</option>
                 <option value="MODBUS_TCP">Modbus TCP</option>
+                <option value="OPC_UA">OPC UA</option>
               </select>
             </div>
             <div>
               <label>IP PLC</label>
               <input
-                *ngIf="!isCurrentPlcModbus(); else currentModbusIp"
+                *ngIf="isCurrentPlcFins(); else currentProtocolIp"
                 [(ngModel)]="currentPlc.fins!.plc_ip"
                 [disabled]="connectionLocked()"
               />
-              <ng-template #currentModbusIp>
-                <input [(ngModel)]="currentPlc.modbus!.plc_ip" [disabled]="connectionLocked()" />
+              <ng-template #currentProtocolIp>
+                <input *ngIf="isCurrentPlcModbus()" [(ngModel)]="currentPlc.modbus!.plc_ip" [disabled]="connectionLocked()" />
+                <input *ngIf="isCurrentPlcOpcUa()" [(ngModel)]="currentPlc.opcua!.endpoint_url" [disabled]="connectionLocked()" />
               </ng-template>
             </div>
-            <div>
+            <div *ngIf="!isCurrentPlcOpcUa()">
               <label>{{ isCurrentPlcModbus() ? 'Unit ID' : 'PLC node' }}</label>
               <input
                 *ngIf="!isCurrentPlcModbus(); else currentModbusUnit"
@@ -209,7 +238,7 @@ interface ConfigErrorEntry {
                 <input [(ngModel)]="currentPlc.modbus!.unit_id" type="number" [disabled]="connectionLocked()" />
               </ng-template>
             </div>
-            <div>
+            <div *ngIf="!isCurrentPlcOpcUa()">
               <label>PLC port</label>
               <input
                 *ngIf="!isCurrentPlcModbus(); else currentModbusPort"
@@ -221,9 +250,33 @@ interface ConfigErrorEntry {
                 <input [(ngModel)]="currentPlc.modbus!.plc_port" type="number" [disabled]="connectionLocked()" />
               </ng-template>
             </div>
-            <div *ngIf="!isCurrentPlcModbus()">
+            <div *ngIf="!isCurrentPlcModbus() && !isCurrentPlcOpcUa()">
               <label>Local node</label>
               <input [(ngModel)]="currentPlc.fins!.local_node" type="number" [disabled]="connectionLocked()" />
+            </div>
+            <div *ngIf="isCurrentPlcOpcUa()">
+              <label>Security mode</label>
+              <select [(ngModel)]="currentPlc.opcua!.security_mode" [disabled]="connectionLocked()">
+                <option value="None">None</option>
+                <option value="Sign">Sign</option>
+                <option value="SignAndEncrypt">SignAndEncrypt</option>
+              </select>
+            </div>
+            <div *ngIf="isCurrentPlcOpcUa()">
+              <label>Security policy</label>
+              <input [(ngModel)]="currentPlc.opcua!.security_policy" [disabled]="connectionLocked()" />
+            </div>
+            <div *ngIf="isCurrentPlcOpcUa()">
+              <label>Username</label>
+              <input [(ngModel)]="currentPlc.opcua!.username" [disabled]="connectionLocked()" />
+            </div>
+            <div *ngIf="isCurrentPlcOpcUa()">
+              <label>Password</label>
+              <input [(ngModel)]="currentPlc.opcua!.password" type="password" [disabled]="connectionLocked()" />
+            </div>
+            <div *ngIf="isCurrentPlcOpcUa()">
+              <label>Session timeout (ms)</label>
+              <input [(ngModel)]="currentPlc.opcua!.session_timeout_ms" type="number" [disabled]="connectionLocked()" />
             </div>
           </div>
 
@@ -258,7 +311,7 @@ interface ConfigErrorEntry {
               <div class="delete-drag-preview-name">{{ field.name || 'Senza nome' }}</div>
               <div class="delete-drag-preview-meta">
                 <span>{{ dataTypeLabel(field.data_type) }}</span>
-                <span>{{ registerColumnLabel() }} {{ field.dm }}</span>
+                <span>{{ fieldAddressLabel(field) }}</span>
               </div>
             </div>
             <div
@@ -285,7 +338,7 @@ interface ConfigErrorEntry {
               </ng-template>
               <div class="confirm-delete-meta" *ngIf="pendingDeleteFields().length === 1">
                 <span>{{ dataTypeLabel(pendingDeleteFields()[0].data_type) }}</span>
-                <span>{{ registerColumnLabel() }} {{ pendingDeleteFields()[0].dm }}</span>
+                <span>{{ fieldAddressLabel(pendingDeleteFields()[0]) }}</span>
               </div>
               <div class="confirm-delete-list" *ngIf="pendingDeleteFields().length > 1">
                 <div class="confirm-delete-list-item" *ngFor="let field of pendingDeleteFields()">
@@ -399,21 +452,24 @@ interface ConfigErrorEntry {
                     </select>
                   </td>
                   <td [ngClass]="{ 'cell-error': hasFieldError(i, 'area') }">
-                    <ng-container *ngIf="!isCurrentPlcModbus(); else modbusAreaCell">
+                    <ng-container *ngIf="!isCurrentPlcModbus() && !isCurrentPlcOpcUa(); else protocolAreaCell">
                       <select [(ngModel)]="field.area" (ngModelChange)="onAreaChange(field)">
                         <option [ngValue]="null">-</option>
                         <option *ngFor="let area of availableAreas(field)" [ngValue]="area">{{ area }}</option>
                       </select>
                     </ng-container>
-                    <ng-template #modbusAreaCell>
+                    <ng-template #protocolAreaCell>
                       <span class="small">{{ modbusAreaLabel(field) }}</span>
                     </ng-template>
                   </td>
                   <td [ngClass]="{ 'cell-error': hasFieldError(i, 'dm') }">
-                    <input [(ngModel)]="field.dm" (ngModelChange)="touchValidation()" type="number" />
+                    <input *ngIf="!isCurrentPlcOpcUa(); else opcNodeInput" [(ngModel)]="field.dm" (ngModelChange)="touchValidation()" type="number" />
+                    <ng-template #opcNodeInput>
+                      <input [(ngModel)]="field.node_id" (ngModelChange)="touchValidation()" type="text" placeholder="ns=2;s=My.Node" />
+                    </ng-template>
                   </td>
                   <td [ngClass]="{ 'cell-error': hasFieldError(i, 'bit') }">
-                    <ng-container *ngIf="!isCurrentPlcModbus(); else modbusBitCell">
+                    <ng-container *ngIf="!isCurrentPlcModbus() && !isCurrentPlcOpcUa(); else modbusBitCell">
                       <input [(ngModel)]="field.bit" (ngModelChange)="touchValidation()" type="number" [disabled]="!isBitEditable(field)" />
                     </ng-container>
                     <ng-template #modbusBitCell>
@@ -1184,19 +1240,20 @@ export class ConfigPageComponent {
     return (plc.dm_fields || []).map((field) => {
       const key = `${plc.id}.${field.name}`;
       const entry = values[key];
-      return {
-        key,
-        name: field.name,
-        type: field.data_type,
-        dm: Number(field.dm || 0),
-        bit: field.bit ?? null,
-        area: field.area ?? null,
-        access: (field.access || 'R') as PlcAccess,
-        value: entry?.value === undefined || entry?.value === null ? '' : String(entry.value),
-        canWrite: (field.access || 'R') !== 'R' && this.auth.canOperate(),
-      };
+        return {
+          key,
+          name: field.name,
+          type: field.data_type,
+          dm: this.formatFieldAddress(field),
+          nodeId: this.fieldNodeId(field),
+          bit: field.bit ?? null,
+          area: field.area ?? null,
+          access: (field.access || 'R') as PlcAccess,
+          value: this.formatLiveValue(field.data_type, entry?.value),
+          canWrite: (field.access || 'R') !== 'R' && this.auth.canOperate(),
+        };
+      });
     });
-  });
 
   readonly currentStatus = computed(() => {
     const plcId = this.currentPlc?.id;
@@ -1745,6 +1802,14 @@ export class ConfigPageComponent {
     return this.newPlc.protocol === 'MODBUS_TCP';
   }
 
+  isNewPlcFins(): boolean {
+    return this.newPlc.protocol === 'FINS';
+  }
+
+  isNewPlcOpcUa(): boolean {
+    return this.newPlc.protocol === 'OPC_UA';
+  }
+
   normalizedNewPlcId(): string {
     return String(this.newPlc.id || '').trim();
   }
@@ -1755,6 +1820,14 @@ export class ConfigPageComponent {
 
   isCurrentPlcModbus(): boolean {
     return this.currentPlc?.protocol === 'MODBUS_TCP';
+  }
+
+  isCurrentPlcFins(): boolean {
+    return this.currentPlc?.protocol === 'FINS';
+  }
+
+  isCurrentPlcOpcUa(): boolean {
+    return this.currentPlc?.protocol === 'OPC_UA';
   }
 
   isBoolDataType(type: PlcDataType | string | null | undefined): boolean {
@@ -1770,7 +1843,17 @@ export class ConfigPageComponent {
     return String(type || '');
   }
 
+  formatLiveValue(type: PlcDataType | string | null | undefined, value: unknown): string {
+    if (value === undefined || value === null) return '';
+    const normalizedType = String(type || '').toUpperCase();
+    if ((normalizedType === 'REAL' || normalizedType === 'LREAL') && typeof value === 'number' && Number.isFinite(value)) {
+      return value.toFixed(2);
+    }
+    return String(value);
+  }
+
   registerColumnLabel(): string {
+    if (this.isCurrentPlcOpcUa()) return 'NodeId';
     return this.isCurrentPlcModbus() ? 'Register' : 'DM';
   }
 
@@ -1783,46 +1866,52 @@ export class ConfigPageComponent {
   }
 
   modbusAreaLabel(field: PlcField): string {
+    if (this.isCurrentPlcOpcUa()) return '-';
     if (!this.isCurrentPlcModbus()) return String(field.area || '-');
     return this.isBoolDataType(field.data_type) ? 'COIL' : 'REGISTER';
   }
 
   liveAreaLabel(row: LiveRow): string {
+    if (this.isCurrentPlcOpcUa()) return '-';
     if (!this.isCurrentPlcModbus()) return String(row.area || '-');
     return this.isBoolDataType(row.type) ? 'COIL' : 'REGISTER';
   }
 
   liveBitLabel(row: LiveRow): string {
-    if (this.isCurrentPlcModbus()) return '-';
+    if (this.isCurrentPlcModbus() || this.isCurrentPlcOpcUa()) return '-';
     return row.bit === null || row.bit === undefined ? '-' : String(row.bit);
   }
 
   onProtocolChange(plc: PlcConfigRecord | undefined): void {
     if (!plc) return;
+    plc.fins = plc.fins || {
+      plc_ip: '',
+      plc_node: 200,
+      plc_port: 9600,
+      local_node: 201,
+    };
+    plc.modbus = plc.modbus || {
+      plc_ip: '',
+      plc_port: 502,
+      unit_id: 1,
+    };
+    plc.opcua = plc.opcua || {
+      endpoint_url: '',
+      security_mode: 'None',
+      security_policy: 'None',
+      username: '',
+      password: '',
+      session_timeout_ms: 60000,
+    };
+
     if (plc.protocol === 'MODBUS_TCP') {
-      plc.modbus = plc.modbus || {
-        plc_ip: '',
-        plc_port: 502,
-        unit_id: 1,
-      };
-      plc.fins = plc.fins || {
-        plc_ip: '',
-        plc_node: 200,
-        plc_port: 9600,
-        local_node: 201,
-      };
+      plc.modbus.plc_port = Number(plc.modbus.plc_port || 502);
+    } else if (plc.protocol === 'FINS') {
+      plc.fins.plc_port = Number(plc.fins.plc_port || 9600);
+      plc.fins.plc_node = Number(plc.fins.plc_node || 200);
+      plc.fins.local_node = Number(plc.fins.local_node || 201);
     } else {
-      plc.fins = plc.fins || {
-        plc_ip: '',
-        plc_node: 200,
-        plc_port: 9600,
-        local_node: 201,
-      };
-      plc.modbus = plc.modbus || {
-        plc_ip: '',
-        plc_port: 502,
-        unit_id: 1,
-      };
+      plc.opcua.session_timeout_ms = Number(plc.opcua.session_timeout_ms || 60000);
     }
     plc.dm_fields = (plc.dm_fields || []).map((field) => this.normalizeField(field, plc.protocol));
     this.touchValidation();
@@ -1839,6 +1928,7 @@ export class ConfigPageComponent {
   }
 
   availableAreas(field: PlcField): PlcArea[] {
+    if (this.isCurrentPlcOpcUa()) return [];
     if (field.data_type === 'BOOL_BIT' && this.isCurrentPlcModbus()) {
       return ['COIL'];
     }
@@ -1847,20 +1937,23 @@ export class ConfigPageComponent {
 
   isBitEditable(field: PlcField): boolean {
     if (field.data_type !== 'BOOL_BIT') return false;
+    if (this.isCurrentPlcOpcUa()) return false;
     return !(this.isCurrentPlcModbus() && (field.area || 'COIL') === 'COIL');
   }
 
   private normalizeField(field: PlcField, protocol: PlcConfigRecord['protocol']): PlcField {
     const isBool = field.data_type === 'BOOL_BIT';
     const isModbus = protocol === 'MODBUS_TCP';
+    const isOpcUa = protocol === 'OPC_UA';
     const boolArea = isModbus ? 'COIL' : ((field.area || 'CIO') as PlcArea);
     return {
       ...field,
       name: String(field.name || '').trim(),
       dm: Number(field.dm || 0),
+      node_id: isOpcUa ? String(field.node_id || '').trim() : null,
       data_type: field.data_type || 'UINT16',
-      bit: isBool ? (boolArea === 'COIL' ? null : Number(field.bit ?? 0)) : null,
-      area: isBool ? boolArea : null,
+      bit: isOpcUa ? null : (isBool ? (boolArea === 'COIL' ? null : Number(field.bit ?? 0)) : null),
+      area: isOpcUa ? null : (isBool ? boolArea : null),
       access: (field.access || 'R') as PlcAccess,
       word_order: isBool ? null : (field.word_order || 'LOW_HIGH'),
       is_default: !!field.is_default,
@@ -1868,10 +1961,16 @@ export class ConfigPageComponent {
   }
 
   private normalizePlcRecord(plc: PlcConfigRecord): PlcConfigRecord {
+    const protocol =
+      plc.protocol === 'MODBUS_TCP'
+        ? 'MODBUS_TCP'
+        : plc.protocol === 'OPC_UA'
+          ? 'OPC_UA'
+          : 'FINS';
     const normalized: PlcConfigRecord = {
       ...plc,
       id: String(plc.id || '').trim(),
-      protocol: plc.protocol === 'MODBUS_TCP' ? 'MODBUS_TCP' : 'FINS',
+      protocol,
       fins: plc.fins || {
         plc_ip: '',
         plc_node: 200,
@@ -1883,7 +1982,15 @@ export class ConfigPageComponent {
         plc_port: 502,
         unit_id: 1,
       },
-      dm_fields: (plc.dm_fields || []).map((field) => this.normalizeField(field, plc.protocol === 'MODBUS_TCP' ? 'MODBUS_TCP' : 'FINS')),
+      opcua: plc.opcua || {
+        endpoint_url: '',
+        security_mode: 'None',
+        security_policy: 'None',
+        username: '',
+        password: '',
+        session_timeout_ms: 60000,
+      },
+      dm_fields: (plc.dm_fields || []).map((field) => this.normalizeField(field, protocol)),
     };
     this.onProtocolChange(normalized);
     return normalized;
@@ -1895,10 +2002,27 @@ export class ConfigPageComponent {
       return {
         ...normalized,
         fins: null,
+        opcua: null,
         modbus: normalized.modbus || {
           plc_ip: '',
           plc_port: 502,
           unit_id: 1,
+        },
+      };
+    }
+
+    if (normalized.protocol === 'OPC_UA') {
+      return {
+        ...normalized,
+        fins: null,
+        modbus: null,
+        opcua: normalized.opcua || {
+          endpoint_url: '',
+          security_mode: 'None',
+          security_policy: 'None',
+          username: '',
+          password: '',
+          session_timeout_ms: 60000,
         },
       };
     }
@@ -1912,6 +2036,7 @@ export class ConfigPageComponent {
         local_node: 201,
       },
       modbus: null,
+      opcua: null,
     };
   }
 
@@ -1929,6 +2054,14 @@ export class ConfigPageComponent {
         plc_ip: '',
         plc_port: 502,
         unit_id: 1,
+      },
+      opcua: {
+        endpoint_url: '',
+        security_mode: 'None',
+        security_policy: 'None',
+        username: '',
+        password: '',
+        session_timeout_ms: 60000,
       },
       dm_fields: this.defaultDmFields(),
     };
@@ -1949,17 +2082,18 @@ export class ConfigPageComponent {
     for (const plc of this.config().plcs || []) {
       const plcId = String(plc.id || '').trim() || 'PLC';
       const fields = plc.dm_fields || [];
-      const addressLabel = plc.protocol === 'MODBUS_TCP' ? 'Register' : 'DM';
+      const isModbus = plc.protocol === 'MODBUS_TCP';
+      const isOpcUa = plc.protocol === 'OPC_UA';
+      const addressLabel = isOpcUa ? 'NodeId' : (isModbus ? 'Register' : 'DM');
       const nameOcc = new Map<string, number>();
       const wordOcc = new Map<string, number>();
       const boolOcc = new Map<string, number>();
-
-      const isModbus = plc.protocol === 'MODBUS_TCP';
       fields.forEach((field, index) => {
         const name = String(field.name || '').trim();
         const lowerName = name.toLowerCase();
         const dataType = String(field.data_type || 'UINT16').toUpperCase();
         const dm = Number(field.dm);
+        const nodeId = String(field.node_id || '').trim();
 
         if (!name) {
           messages.push(`${plcId}: nome vuoto (riga ${index + 1})`);
@@ -1971,6 +2105,25 @@ export class ConfigPageComponent {
           cellErrors.add(this.cellErrorKey(plcId, index, 'name'));
         } else {
           nameOcc.set(lowerName, index);
+        }
+
+        if (isOpcUa) {
+          if (!nodeId) {
+            messages.push(`${plcId}: NodeId mancante per "${name || 'riga ' + (index + 1)}"`);
+            cellErrors.add(this.cellErrorKey(plcId, index, 'dm'));
+            return;
+          }
+
+          const nodeKey = `${dataType}|${nodeId.toLowerCase()}`;
+          if (wordOcc.has(nodeKey)) {
+            const other = wordOcc.get(nodeKey)!;
+            messages.push(`${plcId}: NodeId duplicato ${nodeId} (righe ${other + 1} e ${index + 1})`);
+            cellErrors.add(this.cellErrorKey(plcId, other, 'dm'));
+            cellErrors.add(this.cellErrorKey(plcId, index, 'dm'));
+          } else {
+            wordOcc.set(nodeKey, index);
+          }
+          return;
         }
 
         if (!Number.isFinite(dm)) {
@@ -2027,6 +2180,25 @@ export class ConfigPageComponent {
     if (dataType === 'LREAL') return 4;
     if (dataType === 'UINT32' || dataType === 'INT32' || dataType === 'REAL') return 2;
     return 1;
+  }
+
+  private fieldNodeId(field: PlcField): string | null {
+    const nodeId = String(field.node_id || '').trim();
+    return nodeId || null;
+  }
+
+  private formatFieldAddress(field: PlcField): string {
+    if (this.currentPlc?.protocol === 'OPC_UA') {
+      return this.fieldNodeId(field) || '-';
+    }
+    return String(Number(field.dm || 0));
+  }
+
+  fieldAddressLabel(field: PlcField): string {
+    if (this.currentPlc?.protocol === 'OPC_UA') {
+      return `${this.registerColumnLabel()} ${this.fieldNodeId(field) || '-'}`;
+    }
+    return `${this.registerColumnLabel()} ${Number(field.dm || 0)}`;
   }
 
   private cellErrorKey(plcId: string, fieldIndex: number, column: FieldErrorColumn): string {

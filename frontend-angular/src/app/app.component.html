@@ -1,4 +1,5 @@
 <div class="app-root" [attr.data-theme]="prefs.resolvedTheme()">
+  <ng-container *ngIf="!isWidgetRoute(); else widgetLayout">
   <div class="shell">
     <aside class="sidebar" [class.open]="sidebarOpen()">
       <div class="brand">
@@ -32,6 +33,7 @@
         <a *ngIf="auth.canAdmin()" routerLink="/users" routerLinkActive="active" (click)="sidebarOpen.set(false)">Gestione utenti</a>
         <a *ngIf="auth.canSeeLogs()" routerLink="/logs" routerLinkActive="active" (click)="sidebarOpen.set(false)">Log</a>
         <a routerLink="/history" routerLinkActive="active" (click)="sidebarOpen.set(false)">Storico</a>
+        <a *ngIf="auth.canAdmin()" routerLink="/widgets" routerLinkActive="active" (click)="sidebarOpen.set(false)">Widget</a>
         <a *ngIf="canUseChat()" routerLink="/chat" routerLinkActive="active" (click)="openChat()">
           <span>Chat</span>
           <span *ngIf="chat.unread()" class="nav-badge">{{ chat.unread() }}</span>
@@ -95,7 +97,7 @@
             </svg>
           </button>
           <div class="welcome-block">
-            <h1>Buonasera, {{ auth.displayName() }}</h1>
+            <h1>{{ greeting() }} {{ greetingName() }}</h1>
             <p>Ruolo: {{ auth.roleLabel() }}</p>
           </div>
         </div>
@@ -124,6 +126,23 @@
       <router-outlet></router-outlet>
     </main>
   </div>
+  </ng-container>
+
+  <ng-template #widgetLayout>
+    <main class="main widget-main">
+      <div
+        class="toast"
+        *ngIf="toast.toast()"
+        [class.success]="toast.toast()?.type === 'success'"
+        [class.error]="toast.toast()?.type === 'error'"
+        [class.info]="toast.toast()?.type === 'info'">
+        <span class="toast-dot"></span>
+        <span>{{ toast.toast()?.text }}</span>
+      </div>
+
+      <router-outlet></router-outlet>
+    </main>
+  </ng-template>
 
   <app-login-modal
     [open]="loginOpen()"
@@ -133,7 +152,7 @@
 
   <section
     class="preventive-alert-stack"
-    *ngIf="persistentPreventiveAlerts().length"
+    *ngIf="persistentPreventiveAlerts().length && !isWidgetRoute()"
   >
     <article
       class="preventive-alert"

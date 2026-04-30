@@ -10,8 +10,8 @@ import { AuthService } from '../core/auth.service';
   imports: [NgIf, NgFor, NgClass, FormsModule, DatePipe, PageShellComponent],
   template: `
     <app-page-shell
-      title="Chat"
-      subtitle="Chat realtime tra utenti, come nella versione precedente"
+      pageTitle="Chat"
+      pageSubtitle="Chat realtime tra utenti, come nella versione precedente"
     >
       <section class="card stack">
         <div class="toolbar wrap align-start">

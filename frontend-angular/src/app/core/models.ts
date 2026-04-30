@@ -56,6 +56,7 @@ export interface PlcField {
   name: string;
   dm: number;
   data_type: PlcDataType;
+  node_id?: string | null;
   bit?: number | null;
   area?: PlcArea;
   access?: PlcAccess;
@@ -81,11 +82,21 @@ export interface ModbusTcpConnection {
   unit_id: number;
 }
 
+export interface OpcUaConnection {
+  endpoint_url: string;
+  security_mode: 'None' | 'Sign' | 'SignAndEncrypt';
+  security_policy: string;
+  username?: string | null;
+  password?: string | null;
+  session_timeout_ms: number;
+}
+
 export interface PlcConfigRecord {
   id: string;
-  protocol: 'FINS' | 'MODBUS_TCP';
+  protocol: 'FINS' | 'MODBUS_TCP' | 'OPC_UA';
   fins?: FinsConnection | null;
   modbus?: ModbusTcpConnection | null;
+  opcua?: OpcUaConnection | null;
   dm_fields: PlcField[];
 }
 
@@ -102,6 +113,32 @@ export interface ConfigPayload {
     live_poll_interval_ms: number;
     production_sample_interval_ms: number;
   };
+  history_archive?: {
+    enabled: boolean;
+    provider: 'mysql';
+    host?: string | null;
+    port: number;
+    user?: string | null;
+    password?: string | null;
+    database?: string | null;
+    table: string;
+    sqlite_retention_days: number;
+    batch_size: number;
+    archive_interval_ms: number;
+  };
+  history_archives?: Array<{
+    enabled: boolean;
+    provider: 'mysql';
+    host?: string | null;
+    port: number;
+    user?: string | null;
+    password?: string | null;
+    database?: string | null;
+    table: string;
+    sqlite_retention_days: number;
+    batch_size: number;
+    archive_interval_ms: number;
+  }>;
   plcs: PlcConfigRecord[];
   machines: MachineRecord[];
 }
@@ -149,6 +186,7 @@ export interface PreventiveLog {
 export interface LiveValueEntry {
   type: PlcDataType;
   dm: number;
+  node_id?: string | null;
   bit?: number | null;
   area?: PlcArea;
   access?: PlcAccess;
@@ -258,6 +296,7 @@ export interface ProductionHistoryFilterPlc {
 export interface ProductionHistoryResponse {
   hours: number;
   since_ts: string;
+  until_ts?: string | null;
   items: ProductionHistoryItem[];
   machines: ProductionHistoryFilterMachine[];
   plcs: ProductionHistoryFilterPlc[];
