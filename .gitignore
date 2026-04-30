@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+
+# Config locali / dati sensibili
+config.json
+data/auth.json
+
+# Database locale
+data/supervisore.db
+*.db
+*.sqlite
+*.sqlite3
+
+# Angular
+frontend-angular/node_modules/
+frontend-angular/.angular/
+frontend-angular/dist/
+
+# Log / temporanei
+*.log
+*.tmp
+*.bak
+*.old
